@@ -13,6 +13,16 @@ All notable changes to this project are documented in this file.
 
 ## 📝 Changelog
 
+### v1.6.0-rc4 (2026-12-07) — Explicit ICC on every JPEG export (v4.4 by default)
+
+- **JPEG always gets an ICC**: `jpg`/`jpeg`/`jpegli` no longer rely on the implicit "unlabeled means sRGB" convention; sRGB also gets a standard ICC. Generated profiles are **ICC v4.4** (ICC.1:2022, profile version `4.4.0.0`, with a `cicp` tag; measured 612 B for sRGB).
+- **Routes covered**: engine auto (H1), legacy ffmpeg, the cjpegli path, and the GainMap JPEG base image; tested with untagged sources, ICC-tagged sources, and Display P3 / BT.2020 targets. The legacy untagged path now supplies the `outP=bt709` / `outT=iec61966-2-1` tokens so post-embedding cannot fail with exit 91 for missing primaries.
+- **Fail-closed**: `--color-strategy cicp-only` (S3) now rejects JPEG (exit 91, zero output) instead of producing a file whose P3 pixels would be read as sRGB; a missing ICC delivery no longer falls back to "unlabeled sRGB".
+- **JFIF no longer misreported**: native APP0/JFIF parsing; an existing 1.02 header is left alone, and a missing header is also skipped (ExifTool cannot create one), both with a `JFIF 头写入 rc=0` witness line. ICC(APP2) remains the authoritative color description.
+- **Gates (candidate `FfmpegGui.dll` fingerprint in the package report)**: `verify-color-strategy` **87/0/SKIP 3**; `verify-color-out-matrix` **327/0** (new E4/E5: untagged source → default JPG via engine/legacy both carry a v4.4 ICC with sRGB cicp); `verify-jpg-webp-matrix` **71/0**; `verify-decision-delivery` **109/0**; `verify-gainmap-engine` **225/0**; `verify-color-wiring` **162/0**. The jpg/webp gate retries an exiftool read up to 4 times only when stderr matches `Failed to load Perl DLL` (tool-loader transient, not a relaxed criterion).
+- **RC4 packages**: TBD (fill in both archive sizes/SHA-256, packaged exe sha16, and ProductVersion after packing).
+- **Boundary**: no `EXIF ColorSpace=1 + InteropIndex=R98` fallback (ICC failure is fail-closed, EXIF is not forged); `-e Cjpegli` output still has no JFIF (it does have ICC); the 106-gate full baseline was not run; `probe:bench` is not in the release list.
+
 ### v1.6.0-rc3 (2026-11-25) — Complete output color types across all named spaces (AVIF/P3/sRGB/HDR)
 
 - **Full color-type audit**: all 12 named target spaces were exercised through engine, legacy, and manual routes. Output matrices now derive from the target primaries; an input-side `gbr`/`rgb` token or the encoder default 601 can no longer survive into a YUV export. sRGB, BT.709, and Display P3 map to `bt709`; DCI-P3, P3 PQ, P3 HLG, BT.2020, BT.2020 PQ, BT.2020 HLG, Adobe RGB, ProPhoto RGB, and ColorMatch RGB map to `bt2020nc`; only the 601 family uses `smpte170m`.

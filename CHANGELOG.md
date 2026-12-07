@@ -12,6 +12,16 @@
 
 ## 📝 更新日志
 
+### v1.6.0-rc4 (2026-12-07) — JPEG 出口一律写显式 ICC（默认 v4.4）
+
+- **JPEG 默认补 ICC**：`jpg`/`jpeg`/`jpegli` 出口不再依赖“未标注即 sRGB”的隐含语义；sRGB 也写标准 ICC。自生成 profile 固定为 **ICC v4.4**（ICC.1:2022，profile version `4.4.0.0`，含 `cicp` tag，612 B sRGB 实测）。
+- **覆盖路径**：引擎 auto（H1）、legacy ffmpeg、cjpegli 专用通路，以及 GainMap JPEG 底图；未标注源、带 ICC 源、Display P3 / BT.2020 目标均实测带 ICC。legacy 未标注路径补 `outP=bt709` / `outT=iec61966-2-1` 令牌，避免后置嵌入因缺 primaries 而 exit 91。
+- **fail-closed**：`--color-strategy cicp-only`（S3）对 JPEG 明确拒绝（exit 91、零产物），不再产出“P3 像素按 sRGB 解读”的错误文件；ICC 未交付时不再回退“未标注 sRGB”。
+- **JFIF 不再误报**：原生解析 APP0/JFIF；已是 1.02 直接跳过，无 JFIF 头也跳过（ExifTool 不能新建），均留 `JFIF 头写入 rc=0` 见证行；ICC(APP2) 仍是唯一权威色彩描述。
+- **门禁（候选 `FfmpegGui.dll` 指纹见包报告）**：`verify-color-strategy` **87/0/SKIP 3**；`verify-color-out-matrix` **327/0**（新增 E4/E5：未标注源 → 默认 JPG engine/legacy 均带 v4.4 ICC + sRGB cicp）；`verify-jpg-webp-matrix` **71/0**；`verify-decision-delivery` **109/0**；`verify-gainmap-engine` **225/0**；`verify-color-wiring` **162/0**。`verify-jpg-webp-matrix` 的 exiftool 读取只在 stderr 命中 `Failed to load Perl DLL` 时重试 4 次（工具装载瞬断，非判据放宽）。
+- **RC4 出货包**：TBD（pack 后回填两档大小/SHA-256/包内 exe sha16/ProductVersion）。
+- **边界**：未实现 `EXIF ColorSpace=1 + InteropIndex=R98` 兜底（ICC 失败即 fail-closed，不伪造 EXIF）；`-e Cjpegli` 产物仍无 JFIF（已有 ICC）；未跑 106 条全量基线；`probe:bench` 未纳入发布清单。
+
 ### v1.6.0-rc3 (2026-11-25) — 全部具名色彩空间输出类型收口（AVIF/P3/sRGB/HDR）
 
 - **完整色彩类型审查**：12 个具名目标空间逐一跑 engine / legacy / manual；输出矩阵统一由目标原色派生，不再允许输入侧的 `gbr`/`rgb` 或编码器默认 601 留到 YUV 出口。sRGB、BT.709、Display P3 → `bt709`；DCI-P3、P3 PQ、P3 HLG、BT.2020、BT.2020 PQ、BT.2020 HLG、Adobe RGB、ProPhoto RGB、ColorMatch RGB → `bt2020nc`；仅 601 族使用 `smpte170m`。
