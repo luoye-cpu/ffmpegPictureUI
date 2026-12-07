@@ -55,12 +55,18 @@ function CK([bool]$ok, [string]$msg) {
 }
 function Exec([string]$file, [string]$argStr, [string]$tag) {
   $o = "$work\_$tag.out"; $e = "$work\_$tag.err"
-  Remove-Item $o, $e -Force -ErrorAction SilentlyContinue
-  $p = Start-Process -FilePath $file -ArgumentList $argStr -Wait -NoNewWindow -PassThru `
-       -RedirectStandardOutput $o -RedirectStandardError $e
-  $so = ''; $se = ''
-  if (Test-Path $o) { $so = [System.IO.File]::ReadAllText($o) }
-  if (Test-Path $e) { $se = [System.IO.File]::ReadAllText($e) }
+  # 2026-12-07：本机 exiftool 的 perl532.dll 偶发 code 126（约 10%/次；AGENTS 已登记“重试 2–4 次即正常”）。
+  # 只对**工具装载失败**重试；4 次仍失败照样返回原 rc，不把“读不到”洗成“无 ICC”。
+  for ($attempt = 1; $attempt -le 4; $attempt++) {
+    Remove-Item $o, $e -Force -ErrorAction SilentlyContinue
+    $p = Start-Process -FilePath $file -ArgumentList $argStr -Wait -NoNewWindow -PassThru `
+         -RedirectStandardOutput $o -RedirectStandardError $e
+    $so = ''; $se = ''
+    if (Test-Path $o) { $so = [System.IO.File]::ReadAllText($o) }
+    if (Test-Path $e) { $se = [System.IO.File]::ReadAllText($e) }
+    if ($file -notlike '*exiftool*' -or $se -notmatch 'Failed to load Perl DLL' -or $attempt -eq 4) { break }
+    Start-Sleep -Milliseconds 200
+  }
   return @{ code = $p.ExitCode; text = ($so + "`n" + $se) }
 }
 function FirstProduct([string]$dir, [string]$ext) {
@@ -187,7 +193,7 @@ if ($null -ne $prodA) {
   CK ($null -ne $pva -and (DominantOk $pva.red 0) -and (DominantOk $pva.green 1) -and (DominantOk $pva.blue 2)) `
      ("⑤ AVIF: 三原色正确（红={0}）⇒ 本修复未波及能携带矩阵的容器" -f ($pva.red -join ','))
 }
-# 未标注的默认 JPG 不承诺生成 ICC；③ 的显式 Display P3 目标不能由 JPEG 容器命名，须嵌入真实 ICC。
+# 2026-12-07 口径：默认 JPG 也写标准 ICC（v4.4，含 cicp）；③ 的显式 Display P3 目标不能由 JPEG 容器命名，须嵌入真实 ICC。
 $jpgP3 = FirstProduct "$work\eng_jpg" '.jpg'
 $ri = if ($null -ne $jpgP3) { Exec $et ('-G1 -s -ProfileDescription -ColorSpaceData "' + $jpgP3.FullName + '"') 'icc_p3_jpg' } else { $null }
 CK ($null -ne $ri -and $ri.code -eq 0 -and $ri.text -match '\[ICC_Profile\]\s+ProfileDescription\s*:\s*(?:Display P3\b|smpte432/sRGB\b)' -and

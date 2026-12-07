@@ -74,7 +74,7 @@ namespace FfmpegGui.Services
 
         private static void SeedLocalRules()
         {
-            // JPEG: mjpeg 仅 8-bit YUV，不支持 CICP（用 EXIF/JFIF 色彩标签）
+            // JPEG: mjpeg 仅 8-bit YUV，不支持 CICP；ICC(APP2) 是唯一权威色彩描述
             _cache["jpg"] = new FormatCapabilities
             {
                 Format = "jpg",
@@ -86,7 +86,7 @@ namespace FfmpegGui.Services
                 SupportsGainMap = true,
                 SupportsCicp = false,
                 // 不支持 TV/PC 控制: mjpeg 编码器仅接受 yuvj (full range) 像素格式，limited 输入直接报错
-                CicpNote = "JPEG 使用 EXIF/JFIF 色彩标签，非 CICP；非 sRGB 时自动嵌入 ICC",
+                CicpNote = "JPEG 无 CICP 通路；ICC(APP2) 是唯一权威色彩描述（sRGB 出口也写标准 v4.4 ICC）；EXIF ColorSpace 仅 sRGB/Uncalibrated 提示，JFIF 不含色域",
                 SupportedBitDepths = new List<int> { 8 },
                 SupportedColorSpaces = new List<string> { "BT.709", "BT.2020" }
             };

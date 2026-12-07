@@ -876,6 +876,19 @@ $hit = LogHit $rJ7.log 'bt709 is not carried by jpg \(conversion coefficients wo
 CK ($hit.Count -ge 1) "E3 jpg x bt709 template-3 verbatim (BT.601 decoder-assumption anchor)"
 CK ($rJ7.code -ne 0 -and ($null -eq $rJ7.file)) "E3 jpg x bt709: exit=$($rJ7.code) != 0, ZERO output"
 
+# E4/E5 (2026-12-07 JPEG 强制 ICC)：未标注 SDR 源 → 默认 JPG 也必须带 v4.4 ICC + sRGB cicp。
+# 两条路径分别锁：engine auto（Run 默认）与 legacy（--color-engine legacy）。
+foreach ($arm in @(
+    @{ Tag = 'e4_jpg_default_icc';        Extra = @() },
+    @{ Tag = 'e5_jpg_legacy_default_icc'; Extra = @('--color-engine','legacy') }
+)) {
+    $rJd = Run $arm.Tag 'jpg' $arm.Extra
+    $jpegIccB = if ($rJd.file) { ReadJpegIcc $rJd.file } else { $null }
+    $jpegIccP = if ($jpegIccB) { ReadRgbIcc44 $jpegIccB } else { $null }
+    CK ($rJd.code -eq 0 -and $null -ne $jpegIccP -and $jpegIccP.idOk -and $jpegIccP.cicp -ceq '1/13/0/1') `
+        ("E4/E5 {0}: default JPG carries v4.4 ICC with sRGB cicp for an untagged source" -f $arm.Tag)
+}
+
 Write-Output ""
 Write-Output "===== F cjpegli --xyb (C9 wiring) + Rejected-by-exception boundary ====="
 

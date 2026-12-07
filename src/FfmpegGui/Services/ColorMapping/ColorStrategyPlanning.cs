@@ -1014,7 +1014,8 @@ public static partial class ColorMappingEngine
             // 容器无 CICP 通路：只有"未标注即隐含 sRGB 且该容器惯例明确"才允许无操作直通
             if (src != null && IsSrgbEquivalent(src)
                 && src.Confidence >= EquivalenceTolerances.MinConfidenceForMapping
-                && (caps.UnlabeledMeansSrgb || pol.AllowUnlabeled || !caps.HasColorPath))
+                && ((caps.UnlabeledMeansSrgb && !caps.RequiresExplicitIccAnnotation)
+                    || pol.AllowUnlabeled || !caps.HasColorPath))
             {
                 p.Action = ColorAction.None;
                 p.Backend = ColorBackend.None;
@@ -1025,7 +1026,11 @@ public static partial class ColorMappingEngine
                 return p;
             }
             return Reject(p, $"S3 仅 CICP：{caps.Format} 不能写 CICP" +
-                             (caps.UnlabeledMeansSrgb ? "" : "，且未标注语义不统一（TIFF 类需显式 --color-allow-unlabeled）"),
+                             (caps.RequiresExplicitIccAnnotation
+                                 ? "，且该出口要求显式 ICC（S3 不写 ICC）"
+                                 : caps.UnlabeledMeansSrgb
+                                     ? ""
+                                     : "，且未标注语义不统一（TIFF 类需显式 --color-allow-unlabeled）"),
                 "改用支持 CICP 的容器（AVIF/JXL），或选 S2 携带 ICC / S1 允许 ICC 描述",
                 // ⚠ 同前：heif 无写入通路，不列为替代；Advice 文案同步去掉 HEIF（2026-09-16）。
                 FormatAlts("能力表 CanCicp ⇒ 可写 CICP", "avif", "jxl"));
@@ -1285,11 +1290,12 @@ public static partial class ColorMappingEngine
             // TIFF 的 UnlabeledMeansSrgb=false，却照样产出 rgb24 + 无 ICC + exit 0。
             // 未标注是否合法只能由能力位回答；**物理无色彩通路**（GIF/JXR）仍保留
             // 「无标注不可避免」例外——这类容器没有 ICC/CICP 落点，且 S1 已把目标钉成 sRGB。
-            p.UnlabeledAssumedSrgb = caps.UnlabeledMeansSrgb || !caps.HasColorPath;
+            p.UnlabeledAssumedSrgb = (caps.UnlabeledMeansSrgb && !caps.RequiresExplicitIccAnnotation)
+                || !caps.HasColorPath;
             p.Reason = $"源描述置信度低（{src.Confidence}，按惯例假定）→ 不改像素；仅保证标注不缺位";
             p.Advice = "如需映射，请为源补 ICC 或改用 S4 手动指定（用户担保）";
-            // TIFF 这类“未标注 ≠ sRGB”的容器不能靠惯例；它支持任意 ICC，
-            // 因此低置信度按 sRGB 假定后必须补一张标准 sRGB ICC，而不是走 Reject。
+            // TIFF 这类“未标注 ≠ sRGB”的容器不能靠惯例；JPEG 是“读侧惯例成立、写侧仍必须显式 ICC”。
+            // 两者都支持任意 ICC ⇒ 低置信度按 sRGB 假定后必须补一张标准 sRGB ICC，而不是走 Reject。
             if (!p.UnlabeledAssumedSrgb && pol.ExitWritesIcc && caps.CanCarryArbitraryIcc)
             {
                 p.AttachIcc = true;
@@ -1298,7 +1304,9 @@ public static partial class ColorMappingEngine
                 p.IccTrc = "iec61966-2-1";
                 p.IccMatrix = MatrixTokenFor("bt709");
                 p.IccFromGenerator = true;
-                p.Reason += $"；该容器不接受未标注按 sRGB 解读 ⇒ 生成标准 sRGB ICC（{caps.Format}，ICC-only）";
+                p.Reason += caps.RequiresExplicitIccAnnotation
+                    ? $"；该出口要求显式 ICC 标注（{caps.Format}）⇒ 生成标准 sRGB ICC（ICC-only）"
+                    : $"；该容器不接受未标注按 sRGB 解读 ⇒ 生成标准 sRGB ICC（{caps.Format}，ICC-only）";
             }
             CarryCicpLabels(p, src, caps);
             return p;
@@ -1413,7 +1421,8 @@ public static partial class ColorMappingEngine
         // C-06（2026-11-14 独立复核）：旧条件只看“像素未改且等价 sRGB”，没有回到能力位。
         // 对 TIFF（UnlabeledMeansSrgb=false）这等于允许“无 ICC、无 cICP、exit 0”的无标注行。
         // 有色彩通路的容器必须由能力位批准；!HasColorPath 的物理无通路容器保留既有例外。
-        bool unlabeledAllowed = pol.Format.UnlabeledMeansSrgb || !pol.Format.HasColorPath;
+        bool unlabeledAllowed = (pol.Format.UnlabeledMeansSrgb && !pol.Format.RequiresExplicitIccAnnotation)
+            || !pol.Format.HasColorPath;
         if (unlabeledAllowed && (pixelsUntouched || !pol.Format.HasColorPath)
             && IsSrgbEquivalent(effective) && !pol.HdrOutput)
         {
@@ -1436,7 +1445,9 @@ public static partial class ColorMappingEngine
             p.IccMatrix = MatrixTokenFor("bt709");
             p.IccFromGenerator = true;
             p.CicpUnavailable = pol.Format.NoCicpReason;
-            p.Reason += $" 该容器不接受未标注按 sRGB 解读 ⇒ 生成标准 sRGB ICC（{pol.Format.Format}，ICC-only）";
+            p.Reason += pol.Format.RequiresExplicitIccAnnotation
+                ? $" 该出口要求显式 ICC 标注 ⇒ 生成标准 sRGB ICC（{pol.Format.Format}，ICC-only）"
+                : $" 该容器不接受未标注按 sRGB 解读 ⇒ 生成标准 sRGB ICC（{pol.Format.Format}，ICC-only）";
             return;
         }
 

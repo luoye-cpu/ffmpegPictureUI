@@ -229,12 +229,14 @@ namespace FfmpegGui.Services
             // capIcc 只说明“容器能承载 ICC”，不等于“本次必须写 ICC”。旧代码在这里
             // 对所有 JPEG/WebP 无条件 AttachIcc，导致未标注 sRGB → JPEG 被悄悄挂上
             // ffmpeg iccgen 的 "RGB built-in"（4.4 但没有 cicp），与计划层的
-            // “UnlabeledAssumedSrgb / 不附 ICC”相互矛盾。附不附由下面的策略/目标/源 ICC 决定。
-            // （TIFF 的 capUseIcc 由专用后置分支处理，不依赖这一行。）
+            // “UnlabeledAssumedSrgb / 不附 ICC”相互矛盾。
+            // 2026-12-07 口径（JPEG 强制 ICC）：JPEG 的写侧能力位 RequiresExplicitIccAnnotation=true
+            // ⇒ 即使源未标注、像素按 sRGB 假定，也必须挂标准 ICC；PNG/WebP 仍只在 sourceTagged 时挂。
             bool sourceTagged = meta.hasIccSemantics
                 || !string.IsNullOrWhiteSpace(meta.colorPrimaries)
                 || !string.IsNullOrWhiteSpace(meta.colorTrc);
-            if (capIcc && !stripIcc && sourceTagged && !preserveSource) d.AttachIcc = true;
+            bool capRequiresExplicitIcc = ColorMapping.ColorMappingEngine.CapsFor(fmt).RequiresExplicitIccAnnotation;
+            if (capIcc && !stripIcc && !preserveSource && (sourceTagged || capRequiresExplicitIcc)) d.AttachIcc = true;
             // ── 携带策略(CarryIcc): 保留源 ICC（源无则由 iccgen 补匹配标准 ICC）──
             // 下面各转换块（tonemap / 目标色域 / D1 归一）均以 preserveSource 跳过，实现「不转换、保源」。
             if (preserveSource) d.AttachIcc = true;   // 源无 ICC 时补标准 ICC；有则由 QueueProcessor 回带源 ICC
@@ -700,6 +702,18 @@ namespace FfmpegGui.Services
             {
                 outP = "bt709";
                 outT = "iec61966-2-1";
+            }
+
+            // JPEG 强制 ICC（2026-12-07）：未标注 SDR 源在 legacy auto 下可能只推出 TRC、没有原色
+            // （实测 outP=null / outT=iec61966-2-1）。像素按 sRGB 假定（上方已有 warn），ICC 必须
+            // 显式描述这个假定；缺失的一半按 sRGB 补齐后，GenerateJpegIccAfterEncode 会改走
+            // “后置标准 ICC”，不再让 iccgen 写 584B 内置档。
+            if (capRequiresExplicitIcc && d.AttachIcc
+                && !frameIsHdr && !preserveSource && !stripIcc
+                && !string.Equals(outT, "linear", StringComparison.OrdinalIgnoreCase))
+            {
+                outP ??= "bt709";
+                outT ??= "iec61966-2-1";
             }
 
             // 编码器把 iccgen 的 ICC 丢掉（实测唯一已知的容器是 WebP）⇒ 队列必须后置嵌入同一张 ICC。

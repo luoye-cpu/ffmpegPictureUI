@@ -286,6 +286,12 @@ namespace FfmpegGui.Models
         public FfmpegOptions? ColorPostOptions { get; set; }
         /// <summary>与 <see cref="ColorPostOptions"/> 成对的探测输入（stdin 时存“喂进管道的真实源文件”）。详见该属性说明。</summary>
         public string? ColorPostProbeInput { get; set; }
+        /// <summary>
+        /// 编码器专用通路（cjpegli 直编/管道）已完成色彩后置（ICC 交付 + 独立读回）。
+        /// 用于抑制链尾“本通路命令行不由 FfmpegCommandBuilder 产出 ⇒ 不补 ICC”的旧告警——
+        /// 该告警写给“没有做任何色彩后置”的旁路；本通路已经补过 ICC 时它不再成立。
+        /// </summary>
+        public bool ColorPostDoneByEncoder { get; set; }
 
         /// <summary>耗时显示文本（如 "⏱ 3.2s" / "⏱ 1m 23s"）。处理中显示实时计时（由 UI 定时器每秒刷新）。</summary>
         public string DurationText

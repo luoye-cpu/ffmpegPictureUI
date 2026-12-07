@@ -75,6 +75,19 @@ public sealed class FormatColorCaps
     /// TIFF 故意置 false：其未标注行为在各查看器不一致 ⇒ 不得享“无标注直通”（规划 §1.3）。
     /// </summary>
     public bool UnlabeledMeansSrgb;
+    /// <summary>
+    /// **写侧**约束：即使容器在**读侧**有“未标注即 sRGB”的惯例，也不得产出零 ICC 标注的产物。
+    /// <para>
+    /// 与 <see cref="UnlabeledMeansSrgb"/> 严格分离：后者回答“读一张无标签文件能否按 sRGB 解读”，
+    /// 不能推导出“写一张文件可以不写 ICC”。JPEG 是当前唯一置 true 的格式——它没有 CICP 通路，
+    /// APP2 ICC 是唯一权威色彩描述；sRGB 出口也必须写标准 ICC（v4.4，含 cicp tag）。
+    /// </para>
+    /// <para>
+    /// PNG/APNG/WebP 保持 false：PNG 有 iCCP/cICP 两条通路；WebP 的 libwebp 会丢弃 iccgen 的 ICC，
+    /// “未标注 sRGB”是既有可接受降级。TIFF 的写侧约束由 <see cref="UnlabeledMeansSrgb"/>=false 表达。
+    /// </para>
+    /// </summary>
+    public bool RequiresExplicitIccAnnotation;
     /// <summary>能否**同时**携带 ICC 与写 CICP（JXL 在 E2 实测前保守为 false ⇒ 择一）。</summary>
     public bool CanHaveBothIccAndCicp = true;
     /// <summary>
@@ -643,11 +656,14 @@ public static partial class ColorMappingEngine
                             HdrRequiresHighBitDepth = true,
                             UnlabeledMeansSrgb = true, CanHaveBothIccAndCicp = true, CicpFirstWhenBoth = true, VerifiedBy = "exiftool iCCP + PngCicpService 实测 cICP（两 chunk 可共存、HDR 经 cICP 承载；2026-11-15：自动推荐档 CICP 优先，显式携带/手动档 ICC+CICP 双写）" },
         ["jpg"]   = new() { Format = "jpg",   CanCarryArbitraryIcc = true,  CanGenerateIccFromCicp = true,  MaxBitDepth = 8,
-                            UnlabeledMeansSrgb = true, CanHaveBothIccAndCicp = false, SupportsGainMap = true, VerifiedBy = "exiftool APP2" },
+                            UnlabeledMeansSrgb = true, RequiresExplicitIccAnnotation = true,
+                            CanHaveBothIccAndCicp = false, SupportsGainMap = true, VerifiedBy = "exiftool APP2" },
         ["jpeg"]  = new() { Format = "jpeg",  CanCarryArbitraryIcc = true,  CanGenerateIccFromCicp = true,  MaxBitDepth = 8,
-                            UnlabeledMeansSrgb = true, CanHaveBothIccAndCicp = false, SupportsGainMap = true, VerifiedBy = "exiftool APP2" },
+                            UnlabeledMeansSrgb = true, RequiresExplicitIccAnnotation = true,
+                            CanHaveBothIccAndCicp = false, SupportsGainMap = true, VerifiedBy = "exiftool APP2" },
         ["jpegli"]= new() { Format = "jpegli",CanCarryArbitraryIcc = true,  CanGenerateIccFromCicp = true,  MaxBitDepth = 8,
-                            UnlabeledMeansSrgb = true, CanHaveBothIccAndCicp = false, SupportsGainMap = true, VerifiedBy = "cjpegli/exiftool" },
+                            UnlabeledMeansSrgb = true, RequiresExplicitIccAnnotation = true,
+                            CanHaveBothIccAndCicp = false, SupportsGainMap = true, VerifiedBy = "cjpegli/exiftool" },
         // TIFF 可携带 ICC，但“未标注即 sRGB”不成立（查看器行为不一致）⇒ UnlabeledMeansSrgb=false
         ["tiff"]  = new() { Format = "tiff",  CanCarryArbitraryIcc = true,  CanGenerateIccFromCicp = true,  MaxBitDepth = 16, RgbNative = true,
                             UnlabeledMeansSrgb = false, CanHaveBothIccAndCicp = false, NoCicpReason = CicpUnavailableReason.ContainerNonNormative,
@@ -1260,7 +1276,9 @@ public static partial class ColorMappingEngine
         { why = CicpUnavailableReason.SpaceNotNameable; fallbackWhy = "未知原因"; }
 
         // sRGB 等价 + 容器"未标注即 sRGB" + 编码器不自己落盘 ICC（webp）⇒ 不附冗余 ICC（既有契约，逐字保留）。
+        // 2026-12-07：JPEG 出口一律要求显式 ICC（sRGB 也写 v4.4 ICC），不得走"未标注即 sRGB"的免附分支。
         bool unlabeledIsFine = caps.UnlabeledMeansSrgb && !caps.EncoderWritesGeneratedIcc
+            && !caps.RequiresExplicitIccAnnotation
             && !hdr
             && string.Equals(dst.PrimariesToken, "bt709", StringComparison.OrdinalIgnoreCase)
             && string.Equals(dst.Curve.CicpToken, "iec61966-2-1", StringComparison.OrdinalIgnoreCase);

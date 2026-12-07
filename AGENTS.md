@@ -203,6 +203,14 @@ UI 三把尺：`verify-ui-host` 五件 **84+59+89+169+72 = 473**；`verify-ui-pa
    = `Path.GetFullPath(v)`，对 `FFMPEG_DIR` 等环境变量逐项调用；`PlatformServices` 的 PLAN_DIR 同款）。
    ⇒ 本节上文 line「产品侧归一化仍是未了结 / 正斜杠产品侧归一化未做」**已核实、可从待办划掉**（runner 侧 Join-Path 之外，产品侧本身已归一）。
 
+**更正条目（2026-12-07，JPEG 强制 ICC / RC4 口径）**
+
+1. **JPEG 出口一律写显式 ICC（默认 v4.4）**：`jpg` / `jpeg` / `jpegli` 不再走“未标注即 sRGB、可不写 ICC”的免附分支；sRGB 也写标准 ICC，自生成 profile 为 ICC v4.4（profile `4.4.0.0`，含 `cicp` 612 B）。能力位是 `FormatColorCaps.RequiresExplicitIccAnnotation`（仅 JPEG 三条目为 true），
+   规划层 `PlanRecommended` / `EnsureAnnotationNotSilentlyMissing` / `PlanCicpOnly` 与 `ColorTransformPlan` 的 `unlabeledIsFine` 都看这一位；legacy `FfmpegCommandBuilder.Decision` 在 `capRequiresExplicitIcc` 时补 `outP=bt709` / `outT=iec61966-2-1` 并走编码后置 ICC。
+2. **`--color-strategy cicp-only`（S3）× JPEG 现在必须 Reject（exit 91、零产物）**：S3 不写 ICC 而 JPEG 只认 ICC；无 ICC 的 P3 像素会被按 sRGB 解读。`ReadIccFallbackAsync` 对 JPEG 不再接受 implicit sRGB，ICC 未交付即 fail-closed。
+3. **JFIF 不是色彩标识**：`EnsureJfifHeaderAsync` 原生解析 APP0/JFIF；已是 1.02 跳过，无 JFIF 头也跳过（ExifTool 不能新建），都留 `[exiftool] JFIF 头写入 rc=0` 见证行；ICC(APP2) 才是权威色彩描述。
+4. **门禁读数（2026-12-07 候选）**：`verify-color-strategy` **87/0/SKIP 3**；`verify-color-out-matrix` **327/0**（新增 E4/E5：未标注源 → 默认 JPG engine/legacy 均带 v4.4 ICC + sRGB cicp）；`verify-jpg-webp-matrix` **71/0**；`verify-decision-delivery` **109/0**；`verify-gainmap-engine` **225/0**；`verify-color-wiring` **162/0**。`verify-jpg-webp-matrix` 的 exiftool 读取只在 stderr 命中 `Failed to load Perl DLL` 时重试 4 次（工具装载瞬断，判据不放宽）。
+
 ## 8. Git 历史纪律（2026-11-02 立规）
 
 **历史本体不回写**：共享史已推送，且全仓账本/日志按提交哈希绑定读数——改写历史 = 在册读数全部变悬空指针。以下规矩只管未来：

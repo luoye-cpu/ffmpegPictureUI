@@ -154,16 +154,18 @@ namespace ServiceProbe
                             && !string.IsNullOrWhiteSpace(claimT)
                             && claimT != "smpte2084" && claimT != "arib-std-b67" && claimT != "linear"
                             && FfmpegGui.Services.IccProfileBuilder.SpaceFromCicp(claimP, claimT) != null;
-                        // JPEG/WebP 无 CICP 输出通路；非 sRGB 的可命名 SDR 交付必须有最终 ICC。
-                        bool outputNeedsFinalIcc = (fmt is "jpg" or "jpeg" or "webp")
-                            && outIsNotSrgb && finalIccCanDescribeOutput;
+                        // JPEG/WebP 无 CICP 输出通路；2026-12-07 起 JPEG 出口**一律**要求显式 ICC
+                        // （sRGB 也写标准 v4.4 ICC），WebP 仍只在非 sRGB 的可命名 SDR 交付上要求。
+                        bool jpegAlwaysIcc = fmt is "jpg" or "jpeg";
+                        bool outputNeedsFinalIcc = finalIccCanDescribeOutput
+                            && (jpegAlwaysIcc || (fmt == "webp" && outIsNotSrgb));
                         if (outputNeedsFinalIcc && !dec.AttachIcc) finalIccMissing++;
                         bool webpPostRouteExpected = outputNeedsFinalIcc && fmt == "webp";
                         // JPEG also selects a generated compatibility ICC for a tagged source
                         // converted to sRGB. Its semantic fallback may be implicit sRGB, but that
                         // does not remove the chosen post-encode route. WebP's implicit-sRGB
                         // exception remains a separate route, not a wide-only JPEG rule.
-                        bool jpegIccSelected = finalIccCanDescribeOutput && (outIsNotSrgb || sourceTagged);
+                        bool jpegIccSelected = finalIccCanDescribeOutput && (jpegAlwaysIcc || sourceTagged);
                         bool jpegGeneratedPostRouteExpected = jpegIccSelected
                             && (fmt is "jpg" or "jpeg")
                             && o.EncoderBackend == FfmpegGui.Services.EncoderBackend.Ffmpeg

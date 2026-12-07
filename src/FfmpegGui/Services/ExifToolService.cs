@@ -1291,17 +1291,83 @@ namespace FfmpegGui.Services
         }
 
         /// <summary>
+        /// 读取 JPEG 的 APP0/JFIF 版本。
+        /// <para>ExifTool 的 `-JFIFVersion` **只能改已有 JFIF**，不能给没有 JFIF 的 JPEG 新建
+        /// （实测报 `Warning: Sorry, JFIFVersion is not writable`，rc=1）。先做原生 marker 扫描：
+        /// 没有 JFIF 就跳过；已是 1.02 也跳过（`-JFIFVersion=1.02` 会报 `Nothing to do` 并返回 rc=1，
+        /// 那不是失败）。这样避免把“物理上没有可改的段”或“已经是目标值”误报成写失败。</para>
+        /// </summary>
+        private static bool TryReadJfifVersion(string path, out byte major, out byte minor)
+        {
+            major = minor = 0;
+            try
+            {
+                using var fs = File.OpenRead(path);
+                if (fs.ReadByte() != 0xFF || fs.ReadByte() != 0xD8) return false;
+                Span<byte> id = stackalloc byte[5];
+                while (fs.Position + 1 < fs.Length)
+                {
+                    int b = fs.ReadByte();
+                    if (b < 0) break;
+                    if (b != 0xFF) continue;
+                    int marker = fs.ReadByte();
+                    if (marker < 0) break;
+                    // 独立标记（无长度字段）：SOI / TEM / RSTn
+                    if (marker == 0xD8 || marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7)) continue;
+                    // EOI / SOS：之后是熵编码数据，APP0 不会再出现
+                    if (marker == 0xD9 || marker == 0xDA) break;
+                    int hi = fs.ReadByte(), lo = fs.ReadByte();
+                    if (lo < 0) break;
+                    int len = (hi << 8) | lo;
+                    if (len < 2) break;
+                    if (marker == 0xE0 && len >= 9)
+                    {
+                        fs.ReadExactly(id);
+                        if (id[0] == (byte)'J' && id[1] == (byte)'F' && id[2] == (byte)'I'
+                            && id[3] == (byte)'F' && id[4] == 0)
+                        {
+                            int vm = fs.ReadByte(), vn = fs.ReadByte();
+                            if (vm < 0 || vn < 0) return false;
+                            major = (byte)vm;
+                            minor = (byte)vn;
+                            return true;
+                        }
+                        fs.Seek(len - 7, SeekOrigin.Current);
+                    }
+                    else
+                    {
+                        fs.Seek(len - 2, SeekOrigin.Current);
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        /// <summary>
         /// 为 JPEG 添加 JFIF 头（提高手机兼容性）。
         /// <para>⚠ `F-11` 的这一半（2026-10-13）：原先**不传日志回调**且 `catch { }` 全吞 ⇒
         /// 这一步失败时一行证据都不留，而队列日志紧接着就打「元数据恢复完成」，
         /// 等于把「没做成」记成「做完了」（本仓忌的静默降级）。本方法**没有**把它并进
         /// 常规恢复那一次 exiftool 调用（那是 `F-11` 的性能账，未做），只把**分步点名**补回来。</para>
+        /// <para>⚠ 2026-12-07：JFIF **不是色彩标识**。无 JFIF 的 JPEG 现在直接跳过（ExifTool 不能新建），
+        /// 不再把它记成写失败；色彩契约由 ICC(APP2) 承担。</para>
         /// </summary>
         /// <param name="logCallback">这一步结论的去处（成功与失败都点名；null = 只回 rc）。</param>
-        /// <returns>exiftool 退出码。0=写成；&gt;0=exiftool 自己报错；
+        /// <returns>exiftool 退出码。0=写成或无需写（无 JFIF 头）；&gt;0=exiftool 自己报错；
         /// <see cref="SkippedNoExiftool"/>=exiftool 不可用而**跳过**（跳过 ≠ 成功，调用方须播报）。</returns>
         public static async Task<int> EnsureJfifHeaderAsync(string targetPath, Action<string>? logCallback = null)
         {
+            if (!TryReadJfifVersion(targetPath, out byte jfifMajor, out byte jfifMinor))
+            {
+                logCallback?.Invoke("[exiftool] JFIF 头写入 rc=0（产物无 APP0/JFIF 头；ExifTool 不能新建 ⇒ 跳过版本写入，不影响 ICC 色彩标注）");
+                return 0;
+            }
+            if (jfifMajor == 1 && jfifMinor == 2)
+            {
+                logCallback?.Invoke("[exiftool] JFIF 头写入 rc=0（已是 1.02，无需改写）");
+                return 0;
+            }
             if (_detectedPath == null)
             {
                 Detect();

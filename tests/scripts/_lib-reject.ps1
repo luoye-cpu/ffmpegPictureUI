@@ -398,7 +398,7 @@ function Get-RejectCodeRegistry {
         (New-RejectCode -Name 'UnlabeledAssumedSrgb' -Family 'Degradation' `
             -Source ($deg + ':76') -DocSource ($deg + ':75') `
             -Trigger ($plan + ':242') -TriggerScope 'CollectDegradations' `
-            -Precondition 'plan.UnlabeledAssumedSrgb is set. Two proven routes: (a) container has no colour path at all (gif/jxr) with an sRGB-equivalent target -> -f gif --color-space sRGB; (b) the confidence gate: an unlabelled source (Confidence=CodecDefault < CicpTag) with no explicit target and a container where UnlabeledMeansSrgb is true -> -f jpg'),
+            -Precondition 'plan.UnlabeledAssumedSrgb is set. Two proven routes: (a) container has no colour path at all (gif/jxr) with an sRGB-equivalent target -> -f gif --color-space sRGB; (b) the confidence gate: an unlabelled source (Confidence=CodecDefault < CicpTag) with no explicit target and a container where UnlabeledMeansSrgb is true and RequiresExplicitIccAnnotation is false -> -f webp'),
 
         (New-RejectCode -Name 'GamutClipped' -Family 'Degradation' `
             -Source ($deg + ':78') -DocSource ($deg + ':77') `

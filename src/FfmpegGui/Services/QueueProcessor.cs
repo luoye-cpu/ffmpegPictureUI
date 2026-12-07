@@ -745,7 +745,9 @@ namespace FfmpegGui.Services
                 const char LF = (char)10;   // item.Log 的行分隔实测是 \n（不是 Environment.NewLine）
                 if (captured.Log.Length > 0 && captured.Log[captured.Log.Length - 1] != LF) captured.Log += LF;
                 captured.Log += "[色彩引擎] ⚠️ 本次由" + bypassWhat
-                    + " 处理，色彩引擎尚未接入该路径（P7 逐条接通）；色彩决策仍按所选策略"
+                    + (externalBackendNotRouted
+                        ? " 处理，像素级色彩引擎未接入该路径（ICC 描述由编码器专用通路交付）；色彩决策仍按所选策略"
+                        : " 处理，色彩引擎尚未接入该路径（P7 逐条接通）；色彩决策仍按所选策略")
                     + (string.IsNullOrEmpty(contentBypassReason) ? "" : $"｜内容依据：{contentBypassReason}") + "\n";
             }
 
@@ -1704,7 +1706,7 @@ namespace FfmpegGui.Services
                                         captured.ColorPostProbeInput, captured.ExitCode ?? 0,
                                         engineUsed: false, mainBranch: false, engPlan: null, ct: ct);
                                 }
-                                else if ((captured.ExitCode ?? 0) == 0)
+                                else if ((captured.ExitCode ?? 0) == 0 && !captured.ColorPostDoneByEncoder)
                                 {
                                     captured.Log += "[色彩后置] ⚠️ 本通路的命令行不由 FfmpegCommandBuilder 产出 ⇒ 裁决点未参与（不猜标签、不补 ICC）；"
                                         + "如需完整色彩后置请改用默认 FFmpeg 路径，或按 P7a-3 先接同源登记\n";
@@ -2981,7 +2983,8 @@ namespace FfmpegGui.Services
                     // A missing optional writer is not evidence of a missing/incorrect color
                     // description. For supported containers the native reader can prove ICC
                     // absence; the bounded frame probe below must also confirm sRGB semantics.
-                    if (!nativeRead || !caps.UnlabeledMeansSrgb || !srgb) return null;
+                    // JPEG requires an explicit ICC ⇒ never accept "no exiftool + implicit sRGB".
+                    if (!nativeRead || !caps.UnlabeledMeansSrgb || caps.RequiresExplicitIccAnnotation || !srgb) return null;
                 }
                 else
                 {
@@ -2992,7 +2995,7 @@ namespace FfmpegGui.Services
                         && kv.Value is not ("sRGB" or "Uncalibrated" or "1" or "65535"))) return null;
                 }
             }
-            if (!caps.CanCicp && !(caps.UnlabeledMeansSrgb && srgb)) return null;
+            if (!caps.CanCicp && !(caps.UnlabeledMeansSrgb && !caps.RequiresExplicitIccAnnotation && srgb)) return null;
             var delivered = FfmpegCommandBuilder.ProbeDeliveredVideoColor(path, null, ct);
             ct.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(delivered.pixFmt)) return null; // failed probe is not an unlabeled artifact
@@ -3007,7 +3010,7 @@ namespace FfmpegGui.Services
                     return $"independently read CICP {dp}/{dt}/{actualMatrix}/{delivered.colorRange}";
             }
             static bool Unspecified(string? token) => string.IsNullOrWhiteSpace(token) || token is "unknown" or "unspecified" or "reserved";
-            if (caps.UnlabeledMeansSrgb && srgb
+            if (caps.UnlabeledMeansSrgb && !caps.RequiresExplicitIccAnnotation && srgb
                 && (Unspecified(delivered.colorPrimaries) || delivered.colorPrimaries == "bt709")
                 && (Unspecified(delivered.colorTrc) || delivered.colorTrc == "iec61966-2-1"))
                 return "independently read untagged/standard sRGB artifact; container implicit sRGB";
@@ -4234,6 +4237,7 @@ namespace FfmpegGui.Services
                 item.ExitCode = 0;
                 item.Status = "已完成 (cjpegli)";
                 await RestoreMetadataAsync(item, outputPath, ct: ct);
+                await FinalizeCjpegliColorAsync(item, outputPath, ct);
                 return;
             }
 
@@ -4265,7 +4269,39 @@ namespace FfmpegGui.Services
             item.ExitCode = pipeResult.exitCode;
             item.Status = pipeResult.status;
             if (pipeResult.exitCode == 0)
+            {
                 await RestoreMetadataAsync(item, outputPath, ct: ct);
+                await FinalizeCjpegliColorAsync(item, outputPath, ct);
+            }
+        }
+
+        /// <summary>
+        /// cjpegli 直编/管道通路的色彩后置：把规划层要求的 ICC 交付到产物。
+        /// <para>
+        /// 这条通路的命令行不由 <c>FfmpegCommandBuilder</c> 产出，历史上完全绕开裁决点
+        /// ⇒ 产物零色彩标注（连 JFIF 都没有）。ICC 为主契约下必须在这里补齐，
+        /// 复用 <see cref="EmbedDroppedFilterIccAsync"/> 的生成/后置/读回/失败兜底，
+        /// 不另写一套嵌入逻辑。
+        /// </para>
+        /// <para>
+        /// XYB 例外：cjpegli 的 XYB 模式写的是编码器自有 LUT ICC，不能回带源 RGB ICC。
+        /// </para>
+        /// </summary>
+        private async Task FinalizeCjpegliColorAsync(QueueItem item, string outputPath, CancellationToken ct)
+        {
+            var fmt = (item.Options.Format ?? "").Trim().TrimStart('.').ToLowerInvariant();
+            if (fmt is not ("jpg" or "jpeg" or "jpegli")) return;
+            if (string.Equals(item.Options.ColorOutMatrix, "xyb", StringComparison.OrdinalIgnoreCase))
+            {
+                item.Log += "[色彩后置] XYB 产物使用 cjpegli 自有 LUT ICC；不回带源 RGB ICC\n";
+                item.ColorPostDoneByEncoder = true;
+                return;
+            }
+            var plan = FfmpegCommandBuilder.ResolveLegacyVerdictPlan(item.Options, item.InputPath);
+            await EmbedDroppedFilterIccAsync(item, outputPath, item.InputPath,
+                engineUsed: false, mainBranch: false, exitCode: 0,
+                decisionOptions: item.Options, plan: plan, ct: ct);
+            item.ColorPostDoneByEncoder = true;
         }
 
         /// <summary>
