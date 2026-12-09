@@ -702,5 +702,20 @@
   "vaapi.preset": "Encoding Quality Preset",
   "webp.lossless.hint": "0=fastest/largest, 6=slowest/smallest",
   "webp.lossless.level": "Lossless Compression Level (0-6)",
-  "webp.preset": "Encoding Preset (preset)"
+  "webp.preset": "Encoding Preset (preset)",
+  "jpeg.replace.checkbox": "Replace source file (danger: overwrites original)",
+  "jpeg.replace.hint": "Entropy-only: decode source and candidate, hash every image's pixels with SHA-256, and only replace the source atomically if all match. The output directory is disabled after confirmation; a successful replacement is irreversible.",
+  "jpeg.replace.dialog.title": "Replace Source File — Risk Confirmation",
+  "jpeg.replace.dialog.body": "This operation overwrites the source JPEG with the optimized candidate and produces no separate output file.\n\n· Replacement only happens when every decoded JPEG image (including GainMap primary/gain map) has an identical pixel hash.\n· A same-directory staging candidate, system atomic replace and read-back verification are used; failures roll back and keep the source.\n· No temporary backup is retained on success; the source is not recoverable; the output directory is disabled.\n· Back up the original first, and ensure the source is not read-only, a symlink, or locked by another program.\n\nRead the text and wait for the countdown before confirming.",
+  "jpeg.replace.dialog.wait": "Please wait {0} s before confirming",
+  "jpeg.replace.dialog.ready": "Countdown finished; you may confirm",
+  "jpeg.replace.dialog.confirm": "Replace Source File",
+  "jpeg.replace.dialog.cancel": "Cancel",
+  "jpeg.replace.error.title": "Cannot enable replace-source mode",
+  "jpeg.replace.error.duplicate": "The same source is already in the replace queue; duplicate entry rejected: ",
+  "jpeg.replace.status.replaced": "Done (source file replaced)",
+  "jpeg.replace.status.unchanged": "Done (source already final; not replaced)",
+  "jpeg.replace.status.failed.unchanged": "Failed (pixel/source verification failed; source unchanged)",
+  "jpeg.replace.status.failed.critical": "Failed (rollback failed; check the source file and transaction temporary files)",
+  "jpeg.replace.warning.backup": "Replacement succeeded, but the transaction temporary file was not deleted: {0}"
 }

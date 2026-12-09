@@ -18,6 +18,14 @@ namespace FfmpegGui.Services
     {
         public static LocalizationService Instance { get; } = new();
 
+        private LocalizationService()
+        {
+            // headless/CLI 不经过 App.OnFrameworkInitializationCompleted；若等到 UI 启动才装载，
+            // QueueProcessor 的状态文案会直接回退成键名（实测 jpeg.replace.status.*）。
+            // 这里先装载默认中文；App 启动后仍按用户设置重新 LoadLocale。
+            try { LoadLocale("zh-CN"); } catch { }
+        }
+
         private readonly Dictionary<string, string> _strings = new(StringComparer.OrdinalIgnoreCase);
         private string _currentLanguage = "zh-CN";
 

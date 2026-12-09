@@ -6370,7 +6370,7 @@ bench 两条经**同一份 `ServiceProbe.dll`（`3C36FDFCE451CF8A`，mtime `01:0
 > **机器拥有段（勿手改）**：本段由 `tests/scripts/verify-module-registry.ps1 -EmitIndex` 从
 > `tests/scripts/_module-registry.json`（能力域 → 承载门禁 → 判据档位 的单一真值）生成；
 > 手工改动本段 ⇒ 门禁 ⑥ 与账本渲染结果逐字节对撞判红（改账本就重跑 `-EmitIndex`）。
-> 现量 **72 条**（blindspot 5 · capability 19 · option 48；E2E 60 · E2E-UI 4 · blind 8）。
+> 现量 **73 条**（blindspot 5 · capability 19 · option 49；E2E 61 · E2E-UI 4 · blind 8）。
 > 读法：`承载` = carrier 门禁（括号内为 carrier 形态 cli/ui/host）；`说明` = capability 的 desc 首句（≤60 字，全文见账本）；blind 条目给理由全文；`—` = 无。
 
 ### matrix（10 条）
@@ -6398,7 +6398,7 @@ bench 两条经**同一份 `ServiceProbe.dll`（`3C36FDFCE451CF8A`，mtime `01:0
 - `pt.color-tone-map` — option · E2E · 承载 `verify-color-tonemap.ps1`（host） · 名 `--color-tone-map`
 - `pt.icc-mode` — option · E2E · 承载 `verify-cli-strict.ps1`（ui） · 名 `--icc-mode`
 
-### gainmap（9 条）
+### gainmap（10 条）
 - `cap.gainmap-suite` — capability · E2E · 承载 `verify-gainmap-compose.ps1`（cli） / `verify-gainmap-engine.ps1`（host） / `verify-gainmap-host.ps1`（host） / `verify-gainmap-isobmff.ps1`（host） / `verify-gainmap-jxl.ps1`（cli） · 说明：GainMap 托管编解码/引擎/compose/JXL/ISO-BMFF/第三方语料
 - `cli.compose-gainmap` — option · E2E · 承载 `verify-gainmap-compose.ps1`（cli） / `verify-gainmap-jxl.ps1`（cli） · 名 `--compose-gainmap`
 - `cli.gainmap-encoder` — option · E2E · 承载 `verify-gainmap-compose.ps1`（cli） / `verify-gainmap-jxl.ps1`（cli） · 名 `--gainmap-encoder`
@@ -6407,6 +6407,7 @@ bench 两条经**同一份 `ServiceProbe.dll`（`3C36FDFCE451CF8A`，mtime `01:0
 - `cli.gainmap-peak` — option · E2E · 承载 `verify-gainmap-compose.ps1`（cli） · 名 `--gainmap-peak`
 - `cli.jpeg-entropy-gainmap` — option · E2E · 承载 `verify-jpeg-entropy.ps1`（cli） · 名 `--jpeg-entropy-gainmap` / `--no-jpeg-entropy-gainmap`
 - `cli.jpeg-entropy-gainmap-metadata` — option · E2E · 承载 `verify-jpeg-entropy.ps1`（cli） · 名 `--jpeg-entropy-gainmap-metadata`
+- `cli.jpeg-entropy-replace-source` — option · E2E · 承载 `verify-jpeg-entropy.ps1`（cli） · 名 `--jpeg-entropy-replace-source`
 - `pt.hdr-mode` — option · E2E · 承载 `verify-gainmap-managed.ps1`（host） · 名 `--hdr-mode` / `--jpeg-gain-map`
 
 ### raw（3 条）

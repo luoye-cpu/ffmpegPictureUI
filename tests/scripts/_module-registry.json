@@ -1,7 +1,7 @@
 {
   "version": 1,
   "updated": "2026-12-08",
-  "plan": "docs/TEST_MODULE_PLAN_2026-11-12.md",
+  "plan": "docs/TESTING.md",
   "notes": [
     "机读模块账本（批 1）：能力域→承载门禁→判据档位→断言数锁 的单一真值；verify-module-registry.ps1 按它判红。",
     "tier 语义：E2E=真进程运行时判据；E2E-UI=Avalonia headless UI 宿主；static=仅 _probe-* 源码扫描（不跑产品进程）；blind=现无任何判据（合法状态，必须 blindReason 非空且 carriers 空）。",
@@ -28,10 +28,10 @@
   "locks": {
     "ui-host-arms": {
       "file": "tests/scripts/verify-ui-host.ps1",
-      "desc": "verify-ui-host 五件逐件 Expected + $aggExpected 合计锁；2026-11-24 N11/N12/N13 色彩矩阵 GUI 收口 +11、R5/R6 +4，ui-core 92→107，合计 505→520；2026-12-08 GainMap 熵编码开关 C23 +4 ⇒ ui-core 111、合计 524。历史抬表原因见 verify-ui-host 文件头。",
-      "value": 524,
+      "desc": "verify-ui-host 五件逐件 Expected + $aggExpected 合计锁；2026-11-24 N11/N12/N13 色彩矩阵 GUI 收口 +11、R5/R6 +4，ui-core 92→107，合计 505→520；2026-12-08 GainMap 熵编码开关 C23 +4 ⇒ ui-core 111、合计 524；2026-12-09 替换源文件免责声明 C24 +9 ⇒ ui-core 120、合计 533。历史抬表原因见 verify-ui-host 文件头。",
+      "value": 533,
       "members": {
-        "ui-core": 111,
+        "ui-core": 120,
         "ui-mode": 66,
         "ui-color": 103,
         "ui-sweep": 169,
@@ -45,8 +45,8 @@
     },
     "ui-split-union": {
       "file": "tests/scripts/verify-ui-split-union.ps1",
-      "desc": "单体断言名并集锁（$expectedOldCount；2026-11-24 N11/N12/N13 色彩矩阵 GUI 收口 +11、R5/R6 +4 ⇒ 520；2026-12-08 C23 +4 ⇒ 524）",
-      "value": 524
+      "desc": "单体断言名并集锁（$expectedOldCount；2026-11-24 N11/N12/N13 色彩矩阵 GUI 收口 +11、R5/R6 +4 ⇒ 520；2026-12-08 C23 +4 ⇒ 524；2026-12-09 C24 +9 ⇒ 533）",
+      "value": 533
     },
     "script-timeouts": {
       "file": "tests/scripts/_run-step3-gates.ps1",
@@ -1603,6 +1603,27 @@
       ],
       "aliases": [],
       "src": "src/FfmpegGui/CliParser.cs:474",
+      "domain": "gainmap",
+      "tier": "E2E",
+      "carriers": [
+        {
+          "gate": "verify-jpeg-entropy.ps1",
+          "kind": "cli"
+        }
+      ],
+      "evidence": [
+        "tests/scripts/verify-jpeg-entropy.ps1:1"
+      ]
+    },
+    {
+      "id": "cli.jpeg-entropy-replace-source",
+      "kind": "option",
+      "surface": "named",
+      "names": [
+        "--jpeg-entropy-replace-source"
+      ],
+      "aliases": [],
+      "src": "src/FfmpegGui/CliParser.cs:488",
       "domain": "gainmap",
       "tier": "E2E",
       "carriers": [

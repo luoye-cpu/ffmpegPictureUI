@@ -106,6 +106,7 @@
                    VerticalAlignment="Center" IsReadOnly="True"
                    ToolTip.Tip="{Binding Text, ElementName=OutputDirBox}"/>
           <Button Grid.Column="5" Content="{ext:Loc browse}" Click="BrowseOutputDir_Click"
+                  x:Name="BrowseOutputDirButton"
                   Padding="10,4" Height="28" VerticalAlignment="Center" Margin="6,0,0,0"/>
         </Grid>
         <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="4,0,0,0">
@@ -335,6 +336,13 @@
               <sys:String>两者</sys:String>
             </ComboBox>
             <TextBlock x:Name="JpegEntropyGainMapHint" IsVisible="False"
+                       FontSize="11" TextWrapping="Wrap"
+                       Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+            <CheckBox x:Name="JpegEntropyReplaceSourceCheck" IsVisible="False"
+                      Content="{ext:Loc jpeg.replace.checkbox}"
+                      FontSize="12"/>
+            <TextBlock x:Name="JpegEntropyReplaceSourceHint" IsVisible="False"
+                       Text="{ext:Loc jpeg.replace.hint}"
                        FontSize="11" TextWrapping="Wrap"
                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
             <TextBlock x:Name="JpegEntropySourceText" IsVisible="False"

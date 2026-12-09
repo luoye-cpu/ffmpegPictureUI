@@ -109,14 +109,16 @@ CK $true "PLAN dir exists"
 #   改单体后重跑 _gen-ui-split.ps1，union/locks 同批抬表。）
 #   2026-12-08（GainMap 熵编码开关）= **524**：ui-core C23 增 4 条（开关显隐、承载下拉、hdrgm 提示、关闭回收），
 #   ui-core 107→**111**，合计 520→**524**；union/locks 同批抬表。
+#   2026-12-09（替换源文件免责声明）= **533**：ui-core C24 增 9 条（开关、窗口、1.5s/10s 禁用/启用、
+#   确认后输出目录/浏览/保留结构禁用、提示显示、取消恢复、取消不进入模式），ui-core 111→**120**。
 $arms = @(
-    @{ Name = 'ui-core';  Exe = Join-Path $repoRoot 'tests/projects/ui-core/bin/Release/net11.0/win-x64/Tests.UiCore.exe';  Expected = 111  },
+    @{ Name = 'ui-core';  Exe = Join-Path $repoRoot 'tests/projects/ui-core/bin/Release/net11.0/win-x64/Tests.UiCore.exe';  Expected = 120  },
     @{ Name = 'ui-mode';  Exe = Join-Path $repoRoot 'tests/projects/ui-mode/bin/Release/net11.0/win-x64/Tests.UiMode.exe';  Expected = 66  },
     @{ Name = 'ui-color'; Exe = Join-Path $repoRoot 'tests/projects/ui-color/bin/Release/net11.0/win-x64/Tests.UiColor.exe'; Expected = 103 },
     @{ Name = 'ui-sweep'; Exe = Join-Path $repoRoot 'tests/projects/ui-sweep/bin/Release/net11.0/win-x64/Tests.UiSweep.exe'; Expected = 169 },
     @{ Name = 'ui-cli';   Exe = Join-Path $repoRoot 'tests/projects/ui-cli/bin/Release/net11.0/win-x64/Tests.UiCli.exe';     Expected = 75  }
 )
-$aggExpected = 524
+$aggExpected = 533
 foreach ($arm in $arms) {
     if (-not (Test-Path $arm.Exe)) {
         Write-Output "  FAIL host exe exists ($($arm.Name)): $($arm.Exe)"

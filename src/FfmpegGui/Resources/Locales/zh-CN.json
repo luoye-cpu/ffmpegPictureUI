@@ -702,5 +702,20 @@
   "vaapi.preset": "编码质量预设",
   "webp.lossless.hint": "0=最快/最大, 6=最慢/最小",
   "webp.lossless.level": "无损压缩级别 (0-6)",
-  "webp.preset": "编码预设 (preset)"
+  "webp.preset": "编码预设 (preset)",
+  "jpeg.replace.checkbox": "替换源文件（危险：覆盖原图）",
+  "jpeg.replace.hint": "仅熵编码：先解码源文件与候选的像素并逐图像做 SHA-256 校验；只有全部一致才原子替换源文件。确认后输出目录禁用，源文件成功后不可恢复。",
+  "jpeg.replace.dialog.title": "替换源文件 — 风险确认",
+  "jpeg.replace.dialog.body": "此操作会用优化后的 JPEG 覆盖源文件，不生成独立输出文件。\n\n· 仅当源文件与候选中每张 JPEG（含 GainMap 主图/增益图）解码后的像素哈希完全一致时才会替换。\n· 替换使用同目录临时候选、系统原子替换和回读校验；失败会回滚并保留源文件。\n· 成功后不保留临时备份，源文件不可恢复；输出目录已禁用。\n· 请在确认前自行备份原图，并确认源文件不是只读、符号链接或被其他程序占用。\n\n请阅读以上内容，等待倒计时结束后再确认。",
+  "jpeg.replace.dialog.wait": "请等待 {0} 秒后再确认",
+  "jpeg.replace.dialog.ready": "倒计时结束，可以确认替换",
+  "jpeg.replace.dialog.confirm": "确认替换源文件",
+  "jpeg.replace.dialog.cancel": "取消",
+  "jpeg.replace.error.title": "无法进入替换源文件模式",
+  "jpeg.replace.error.duplicate": "同一源文件已在替换队列中，不能重复入队：",
+  "jpeg.replace.status.replaced": "已完成（源文件已替换）",
+  "jpeg.replace.status.unchanged": "已完成（源文件已是最终态，未替换）",
+  "jpeg.replace.status.failed.unchanged": "失败（像素/源校验未通过，源文件未替换）",
+  "jpeg.replace.status.failed.critical": "失败（替换回滚失败，请检查源文件与事务临时件）",
+  "jpeg.replace.warning.backup": "替换成功，但事务临时件未删除：{0}"
 }

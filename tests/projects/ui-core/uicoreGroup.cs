@@ -467,6 +467,76 @@ namespace Tests.UiCore
                     if (combo != null) combo.SelectedIndex = old; Pump(4);
                 }
             });
+            // C24（2026-12-09）：替换源文件的 10 秒免责声明确认门。
+            //   未确认前复选框必须回退、输出目录不得被禁用；确认后输出目录/浏览/保留结构
+            //   全部禁用，取消则全部恢复。倒计时用真实 Stopwatch，测试等待 >10s。
+            Safe("C24 替换源文件免责声明10秒+输出目录禁用", () =>
+            {
+                SetFormat("JPEG"); Pump(8);
+                var combo = Find<ComboBox>("JpegEncoderCombo");
+                var check = Find<CheckBox>("JpegEntropyReplaceSourceCheck");
+                var output = Find<TextBox>("OutputDirBox");
+                var browse = Find<Button>("BrowseOutputDirButton");
+                var preserve = Find<CheckBox>("PreserveInputStructure");
+                var hint = Find<TextBlock>("JpegEntropyReplaceSourceHint");
+                var old = combo?.SelectedIndex ?? -1;
+                try
+                {
+                    var idx = combo?.Items?.IndexOf("仅熵编码优化（无损，jpegtran）") ?? -1;
+                    if (combo != null) combo.SelectedIndex = idx; Pump(8);
+                    Check("C24a 仅熵编码档显示替换开关",
+                        check?.IsVisible == true, $"visible={check?.IsVisible}, idx={idx}");
+
+                    if (check != null) check.IsChecked = true;
+                    Pump(12);
+                    var dlg = W.OwnedWindows.OfType<FfmpegGui.ReplaceSourceDisclaimerWindow>()
+                        .FirstOrDefault();
+                    Check("C24b 勾选后打开免责声明窗口", dlg != null,
+                        $"owned={W.OwnedWindows.Count}");
+
+                    var confirm = dlg?.FindControl<Button>("ConfirmButton");
+                    System.Threading.Thread.Sleep(1500); Pump(6);
+                    Check("C24c 1.5s 时确认按钮仍禁用", confirm?.IsEnabled == false,
+                        $"enabled={confirm?.IsEnabled}");
+                    Check("C24d 确认前复选框回退、输出目录仍可用",
+                        check?.IsChecked == false && output?.IsEnabled != false,
+                        $"checked={check?.IsChecked}, outputEnabled={output?.IsEnabled}");
+
+                    System.Threading.Thread.Sleep(9000); Pump(8);
+                    Check("C24e 10s 后确认按钮启用", confirm?.IsEnabled == true,
+                        $"enabled={confirm?.IsEnabled}");
+
+                    confirm?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Pump(16);
+                    Check("C24f 确认后复选框选中且输出目录/浏览/保留结构禁用",
+                        check?.IsChecked == true && output?.IsEnabled == false &&
+                        browse?.IsEnabled == false && preserve?.IsEnabled == false,
+                        $"checked={check?.IsChecked}, output={output?.IsEnabled}, browse={browse?.IsEnabled}, preserve={preserve?.IsEnabled}");
+                    Check("C24g 确认后显示替换模式提示", hint?.IsVisible == true,
+                        $"hint={hint?.IsVisible}");
+
+                    if (check != null) check.IsChecked = false; Pump(10);
+                    Check("C24h 取消替换模式恢复输出目录/浏览/保留结构",
+                        check?.IsChecked != true && output?.IsEnabled == true &&
+                        browse?.IsEnabled == true && preserve?.IsEnabled == true,
+                        $"checked={check?.IsChecked}, output={output?.IsEnabled}, browse={browse?.IsEnabled}, preserve={preserve?.IsEnabled}");
+
+                    if (check != null) check.IsChecked = true; Pump(12);
+                    var dlg2 = W.OwnedWindows.OfType<FfmpegGui.ReplaceSourceDisclaimerWindow>()
+                        .FirstOrDefault();
+                    dlg2?.FindControl<Button>("CancelButton")
+                        ?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Pump(12);
+                    Check("C24i 免责声明取消后不进入替换模式",
+                        check?.IsChecked != true && output?.IsEnabled == true,
+                        $"checked={check?.IsChecked}, output={output?.IsEnabled}");
+                }
+                finally
+                {
+                    if (check != null) check.IsChecked = false; Pump(6);
+                    if (combo != null) combo.SelectedIndex = old; Pump(4);
+                }
+            });
         }
 
         // ══════════════════════════ 组 D ══════════════════════════

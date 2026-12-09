@@ -1,0 +1,32 @@
+<Window
+    x:Class="FfmpegGui.ReplaceSourceDisclaimerWindow"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ext="using:FfmpegGui"
+    Title="{ext:Loc jpeg.replace.dialog.title}"
+    Width="560" Height="380"
+    MinWidth="480" MinHeight="320"
+    WindowStartupLocation="CenterOwner"
+    CanResize="False">
+  <Grid Margin="20" RowDefinitions="Auto,*,Auto" ColumnDefinitions="*">
+    <TextBlock Grid.Row="0"
+               Text="{ext:Loc jpeg.replace.dialog.title}"
+               FontSize="18" FontWeight="Bold" TextWrapping="Wrap"/>
+    <ScrollViewer Grid.Row="1" Margin="0,12,0,12">
+      <TextBlock Text="{ext:Loc jpeg.replace.dialog.body}"
+                 FontSize="13" TextWrapping="Wrap" LineHeight="21"/>
+    </ScrollViewer>
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+      <TextBlock x:Name="CountdownText" Grid.Column="0"
+                 VerticalAlignment="Center" FontSize="12"
+                 Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                 TextWrapping="Wrap"/>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+        <Button x:Name="CancelButton" Content="{ext:Loc jpeg.replace.dialog.cancel}"
+                Padding="12,4" IsCancel="True" Click="Cancel_Click"/>
+        <Button x:Name="ConfirmButton" Content="{ext:Loc jpeg.replace.dialog.confirm}"
+                Padding="12,4" IsDefault="True" IsEnabled="False" Click="Confirm_Click"/>
+      </StackPanel>
+    </Grid>
+  </Grid>
+</Window>

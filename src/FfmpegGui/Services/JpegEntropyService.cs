@@ -13,6 +13,19 @@ using FfmpegGui.Services.ColorMapping;
 
 namespace FfmpegGui.Services
 {
+    /// <summary>
+    /// 单张 JPEG 的原生解码布局。用于“替换源文件”模式的像素哈希：
+    /// 只描述解码器应输出的原生平面，不做任何 ICC/色彩转换。
+    /// </summary>
+    public sealed class JpegNativeLayout
+    {
+        public int Width { get; init; }
+        public int Height { get; init; }
+        public int Components { get; init; }
+        public string PixelFormat { get; init; } = "";
+        public bool Progressive { get; init; }
+    }
+
     /// <summary>jpegtran 熵编码优化的源文件摘要（只读，供 UI/日志使用）。</summary>
     public sealed class JpegEntropySourceInfo
     {
@@ -64,6 +77,8 @@ namespace FfmpegGui.Services
         public int MetadataSavedBytes { get; init; }
         public string? Command { get; init; }
         public string? Log { get; init; }
+        /// <summary>仅替换源文件模式：不落 outputPath，直接把候选字节交给调用方。</summary>
+        public byte[]? CandidateBytes { get; init; }
     }
 
     /// <summary>
@@ -201,6 +216,75 @@ namespace FfmpegGui.Services
             };
         }
 
+        /// <summary>
+        /// 解析单张 JPEG 的原生像素布局，供替换源文件前的像素哈希使用。
+        /// 4 分量/未知采样/非 8-bit 返回 null，由调用方 fail-closed。
+        /// </summary>
+        public static JpegNativeLayout? InspectNativeLayout(byte[] bytes, CancellationToken ct = default)
+        {
+            if (bytes is not { Length: >= 4 }) return null;
+            var probe = ProbeBytes(bytes, stopAtFirstSos: false, ct);
+            if (!probe.IsJpeg || !probe.HasSof || !probe.HasEoi || probe.Precision != 8)
+                return null;
+
+            var pixelFormat = probe.Components switch
+            {
+                1 => "gray",
+                3 => DescribeNativePixelFormat(probe.Sampling),
+                _ => null,
+            };
+            if (pixelFormat == null || probe.Width <= 0 || probe.Height <= 0)
+                return null;
+
+            return new JpegNativeLayout
+            {
+                Width = probe.Width,
+                Height = probe.Height,
+                Components = probe.Components,
+                PixelFormat = pixelFormat,
+                Progressive = probe.Progressive,
+            };
+        }
+
+        private static string? DescribeNativePixelFormat((int H, int V)[] sampling)
+        {
+            if (sampling.Length == 0) return null;
+            if (sampling.Length == 1)
+            {
+                // 单分量 JPEG 的采样因子不影响解码平面尺寸（只有 Y），统一按 gray 输出。
+                return "gray";
+            }
+            if (sampling.Length != 3) return null;
+
+            // ffmpeg 的 mjpeg 编码器会写出 1x2/1x2/1x2 这类“所有分量相同、但因子不是 1x1”
+            // 的 4:4:4 JPEG；不能用字面 (1,1) 判定。按分量相对最大采样因子归一：
+            //   · 三分量都与最大值相同 ⇒ 4:4:4（yuvj444p）
+            //   · 仅色度水平减半       ⇒ 4:2:2（yuvj422p）
+            //   · 色度水平与垂直都减半 ⇒ 4:2:0（yuvj420p）
+            var maxH = Math.Max(sampling[0].H, Math.Max(sampling[1].H, sampling[2].H));
+            var maxV = Math.Max(sampling[0].V, Math.Max(sampling[1].V, sampling[2].V));
+            if (maxH <= 0 || maxV <= 0) return null;
+
+            var y = sampling[0];
+            if (y.H != maxH || y.V != maxV) return null;
+
+            var chroma = sampling.AsSpan(1);
+            bool allEqual = true;
+            bool halfH = true;
+            bool halfV = true;
+            foreach (var s in chroma)
+            {
+                allEqual &= s.H == maxH && s.V == maxV;
+                halfH &= s.H * 2 == maxH;
+                halfV &= s.V * 2 == maxV;
+            }
+
+            if (allEqual) return "yuvj444p";
+            if (halfH && halfV) return "yuvj420p";
+            if (halfH && sampling[1].V == maxV && sampling[2].V == maxV) return "yuvj422p";
+            return null;
+        }
+
         /// <summary>给命令预览用的 jpegtran 命令行；源是 progressive 时自动带 -progressive。</summary>
         public static string BuildPreviewCommand(string inputPath, string outputPath,
             bool gainMap = false, string? gainMapMetadata = null)
@@ -242,7 +326,8 @@ namespace FfmpegGui.Services
             string? format,
             bool allowOverwriteExisting,
             Action<string>? log,
-            CancellationToken ct)
+            CancellationToken ct,
+            bool captureCandidate = false)
         {
             var logs = new StringBuilder();
             void Log(string line)
@@ -296,7 +381,8 @@ namespace FfmpegGui.Services
                 // 普通单图 JPEG 在开关打开时仍走原有单图熵编码路径，不能被开关误伤。
                 if (options.JpegEntropyGainMap && (source.HasMpf || source.HasGainMapXmp))
                     return await JpegGainMapEntropyRewriter.RunAsync(
-                        inputPath, outputPath, options, allowOverwriteExisting, logs, ct);
+                        inputPath, outputPath, options, allowOverwriteExisting, logs, ct,
+                        captureCandidate);
                 var (supported, reason) = EvaluateSupport(source);
                 if (!supported)
                     return Fail(reason ?? "源 JPEG 结构不受支持");
@@ -523,7 +609,8 @@ namespace FfmpegGui.Services
                         };
                     }
 
-                    await File.WriteAllBytesAsync(outputPath, chosenData, ct).ConfigureAwait(false);
+                    if (!captureCandidate)
+                        await File.WriteAllBytesAsync(outputPath, chosenData, ct).ConfigureAwait(false);
 
                     var finalLength = chosenData.LongLength;
                     var thumbnailRemoved = metadataCleanup?.RemovedExifThumbnailBytes > 0;
@@ -538,7 +625,9 @@ namespace FfmpegGui.Services
                             : thumbnailRemoved
                                 ? "已完成（基础档：熵编码 + 缩略图清理）"
                                 : "已完成（仅熵编码优化）");
-                    Log($"[jpeg-entropy] delivered {outputPath} ({sourceBytes} -> {finalLength} B)");
+                    Log(captureCandidate
+                        ? $"[jpeg-entropy] candidate captured in memory ({sourceBytes} -> {finalLength} B)"
+                        : $"[jpeg-entropy] delivered {outputPath} ({sourceBytes} -> {finalLength} B)");
 
                     return new JpegEntropyResult
                     {
@@ -561,6 +650,7 @@ namespace FfmpegGui.Services
                         MetadataSavedBytes = metadataSaved,
                         Command = command,
                         Log = logs.ToString(),
+                        CandidateBytes = captureCandidate ? chosenData : null,
                     };
             }
             catch (OperationCanceledException)

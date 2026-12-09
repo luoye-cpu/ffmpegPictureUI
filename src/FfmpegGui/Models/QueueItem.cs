@@ -28,6 +28,12 @@ namespace FfmpegGui.Models
         /// ② **队列显示名** —— 见 <see cref="DisplayName"/>。
         /// </summary>
         public string? SourceInputPath { get; set; }
+        /// <summary>
+        /// 仅 JPEG“熵编码优化”使用的**替换源文件**模式。
+        /// 该布尔值是**每项执行状态**，不进 FfmpegOptions / 预设：危险模式不能随预设回放到下一批文件。
+        /// 处理时由 JpegEntropyReplaceService 先做像素哈希，通过后才覆盖 SourceInputPath。
+        /// </summary>
+        public bool ReplaceSource { get; set; }
         /// <summary>实际执行的命令行（用于详情窗口展示）</summary>
         public string Command { get; set; } = string.Empty;
 

@@ -79,6 +79,12 @@ namespace FfmpegGui
         private ComboBox? JpegEntropyGainMapMetadataCombo;
         private TextBlock? JpegEntropyGainMapHint;
         private TextBlock? JpegEntropySourceText;
+        private CheckBox? JpegEntropyReplaceSourceCheck;
+        private TextBlock? JpegEntropyReplaceSourceHint;
+        private Button? BrowseOutputDirButton;
+        private bool _replaceSourceEnabled;
+        private bool _suppressReplaceSourceCheck;
+        private bool _replaceSourceDialogOpen;
         private Slider? QualitySlider;
         private TextBox? QualityBox;
         private TextBlock? QualityValue;
@@ -455,6 +461,9 @@ namespace FfmpegGui
             JpegEntropyGainMapMetadataCombo = this.FindControl<ComboBox>("JpegEntropyGainMapMetadataCombo");
             JpegEntropyGainMapHint = this.FindControl<TextBlock>("JpegEntropyGainMapHint");
             JpegEntropySourceText = this.FindControl<TextBlock>("JpegEntropySourceText");
+            JpegEntropyReplaceSourceCheck = this.FindControl<CheckBox>("JpegEntropyReplaceSourceCheck");
+            JpegEntropyReplaceSourceHint = this.FindControl<TextBlock>("JpegEntropyReplaceSourceHint");
+            BrowseOutputDirButton = this.FindControl<Button>("BrowseOutputDirButton");
             QualitySlider = this.FindControl<Slider>("QualitySlider");
             QualityBox = this.FindControl<TextBox>("QualityBox");
             QualityValue = this.FindControl<TextBlock>("QualityValue");
@@ -767,6 +776,9 @@ namespace FfmpegGui
                     UpdateJpegEntropyLevelHint();
                     RegenerateCommand();
                 };
+            if (JpegEntropyReplaceSourceCheck != null)
+                JpegEntropyReplaceSourceCheck.IsCheckedChanged += async (_, _) =>
+                    await JpegEntropyReplaceSourceCheckChangedAsync();
             if (ThreadsBox != null) ThreadsBox.ValueChanged += (_, _) => RegenerateCommand();
             // 动图参数
             if (AnimationFpsBox != null) AnimationFpsBox.TextChanged += (_, _) => RegenerateCommand();
@@ -1883,15 +1895,23 @@ namespace FfmpegGui
                     UiLogService.Info("⚠️ [jxl] 手动色彩空间需 cjxl 兑现，但未检测到 cjxl；ffmpeg libjxl 会忽略色彩参数，手动色彩可能丢失。请安装 cjxl 或改用 auto 色彩。\n");
             }
 
-            var outputPath = GetOutputPath(_inputPath, fmt);
+            var replaceSource = _replaceSourceEnabled && IsJpegEntropyOnlyActive()
+                && !string.IsNullOrWhiteSpace(_inputPath);
+            var outputPath = replaceSource
+                ? Path.GetFullPath(_inputPath)
+                : GetOutputPath(_inputPath, fmt);
 
             // “仅熵编码优化”不是 ffmpeg 命令行：预览直接显示 jpegtran 调用，避免错误地展示重编码参数。
             if (IsJpegEntropyOnlyActive())
             {
                 UpdateJpegEntropySourceText();
                 if (CommandText != null)
-                    CommandText.Text = JpegEntropyService.BuildPreviewCommand(_inputPath, outputPath,
+                {
+                    var preview = JpegEntropyService.BuildPreviewCommand(
+                        _inputPath, outputPath,
                         GetJpegEntropyGainMap(), GetJpegEntropyGainMapMetadata());
+                    CommandText.Text = replaceSource ? "[replace-source] " + preview : preview;
+                }
                 return;
             }
 
@@ -2625,6 +2645,75 @@ namespace FfmpegGui
             {
                 JpegEntropySourceText.Text = "源：读取失败 — " + ex.Message;
             }
+        }
+
+        private async Task JpegEntropyReplaceSourceCheckChangedAsync()
+        {
+            if (_suppressReplaceSourceCheck || JpegEntropyReplaceSourceCheck == null)
+                return;
+
+            if (JpegEntropyReplaceSourceCheck.IsChecked != true)
+            {
+                ApplyReplaceSourceUiState(false);
+                return;
+            }
+
+            if (!IsJpegEntropyOnlyActive())
+            {
+                ApplyReplaceSourceUiState(false);
+                return;
+            }
+
+            if (_replaceSourceDialogOpen)
+                return;
+
+            // 免责声明确认前不能把复选框留在选中态：先回退，确认成功后再由 Apply 置回。
+            _suppressReplaceSourceCheck = true;
+            try { JpegEntropyReplaceSourceCheck.IsChecked = false; }
+            finally { _suppressReplaceSourceCheck = false; }
+
+            _replaceSourceDialogOpen = true;
+            try
+            {
+                var confirmed = await new ReplaceSourceDisclaimerWindow().ShowDialog<bool>(this);
+                ApplyReplaceSourceUiState(confirmed);
+                RegenerateCommand();
+            }
+            catch (Exception ex)
+            {
+                ApplyReplaceSourceUiState(false);
+                UiLogService.Info($"替换源文件免责声明失败: {ex.Message}\n");
+            }
+            finally
+            {
+                _replaceSourceDialogOpen = false;
+            }
+        }
+
+        private void ApplyReplaceSourceUiState(bool enabled)
+        {
+            _replaceSourceEnabled = enabled;
+
+            if (JpegEntropyReplaceSourceCheck != null)
+            {
+                _suppressReplaceSourceCheck = true;
+                try { JpegEntropyReplaceSourceCheck.IsChecked = enabled; }
+                finally { _suppressReplaceSourceCheck = false; }
+            }
+
+            if (OutputDirBox != null)
+                OutputDirBox.IsEnabled = !enabled;
+            if (BrowseOutputDirButton != null)
+                BrowseOutputDirButton.IsEnabled = !enabled;
+            if (PreserveInputStructure != null)
+                PreserveInputStructure.IsEnabled = !enabled;
+            if (JpegEntropyReplaceSourceHint != null)
+                JpegEntropyReplaceSourceHint.IsVisible = enabled;
+        }
+
+        private void ResetReplaceSourceMode()
+        {
+            ApplyReplaceSourceUiState(false);
         }
 
         private void RefreshJpegEncoderList(IReadOnlyList<EncoderInfo> encoders)
@@ -3443,6 +3532,14 @@ namespace FfmpegGui
                 JpegEntropyGainMapMetadataCombo.IsVisible = gainMapEntropy;
             if (JpegEntropyGainMapHint != null)
                 JpegEntropyGainMapHint.IsVisible = entropyOnly;
+            if (JpegEntropyReplaceSourceCheck != null)
+            {
+                JpegEntropyReplaceSourceCheck.IsVisible = entropyOnly;
+                if (!entropyOnly)
+                    ResetReplaceSourceMode();
+                else
+                    ApplyReplaceSourceUiState(_replaceSourceEnabled);
+            }
             if (entropyOnly) UpdateJpegEntropyLevelHint();
             if (JpegEntropySourceText != null)
             {
@@ -4028,8 +4125,50 @@ namespace FfmpegGui
             var options = await CollectOptionsFromUiAsync(inputPath);
             if (options == null) return false;
 
-            var outp = GetOutputPath(inputPath, options.Format, inputBaseDir);
-            var item = new Models.QueueItem { InputPath = inputPath, OutputPath = outp, Options = options, InputBaseDir = inputBaseDir };
+            var replaceSource = _replaceSourceEnabled
+                && options.JpegEncoderChoice == Models.JpegEncoderChoice.EntropyOnly
+                && (options.Format is "jpg" or "jpeg");
+            if (replaceSource)
+            {
+                try
+                {
+                    SourceFileReplacement.ValidateSource(inputPath);
+                }
+                catch (Exception ex)
+                {
+                    UiLogService.Info($"替换源文件预检失败: {inputPath} — {ex.Message}\n");
+                    await ShowConfirmDialogAsync(
+                        Services.LocalizationService.Instance["jpeg.replace.error.title"],
+                        ex.Message);
+                    return false;
+                }
+
+                // 同一源文件不能在一批里重复入队：两次替换会相互踩 staging/backup，
+                // 且第一项已完成时第二项的快照语义会变得不可解释。
+                var fullInput = Path.GetFullPath(inputPath);
+                if (_queueItems.Any(q => q.ReplaceSource && !q.IsCancelled
+                        && string.Equals(Path.GetFullPath(q.InputPath), fullInput,
+                            StringComparison.OrdinalIgnoreCase)))
+                {
+                    var msg = Services.LocalizationService.Instance["jpeg.replace.error.duplicate"] + fullInput;
+                    UiLogService.Info(msg + "\n");
+                    await ShowConfirmDialogAsync(
+                        Services.LocalizationService.Instance["jpeg.replace.error.title"], msg);
+                    return false;
+                }
+            }
+
+            var outp = replaceSource
+                ? Path.GetFullPath(inputPath)
+                : GetOutputPath(inputPath, options.Format, inputBaseDir);
+            var item = new Models.QueueItem
+            {
+                InputPath = inputPath,
+                OutputPath = outp,
+                Options = options,
+                InputBaseDir = inputBaseDir,
+                ReplaceSource = replaceSource,
+            };
 
             // 生成实际将执行的命令并存入队列项（供详情窗口展示）
             item.Command = BuildQueueItemCommand(item);
@@ -4086,6 +4225,14 @@ namespace FfmpegGui
 
         public void StartProcessing()
         {
+            // Stop() 只发取消；替换事务的提交后校验/清理可能还在跑。旧 runner 未退出时
+            // 不允许重建并发信号量并启动新循环（否则新旧两队会同时碰同一个源文件）。
+            if (_queueProcessor.IsRunnerActive)
+            {
+                UiLogService.Info(Services.LocalizationService.Instance["queue.running"] + "\n");
+                return;
+            }
+
             int concurrency = GetConcurrencyValue();
             // 重新排队已停止和失败的项目
             _queueProcessor.RequeueStoppedAndFailed(_queueItems);
@@ -4097,6 +4244,10 @@ namespace FfmpegGui
                 {
                     try
                     {
+                        // 替换源文件没有输出目录：保留结构重算会把 OutputPath 改回输出目录，
+                        // 并把用户源路径从队列项上抹掉。替换项必须原样保留。
+                        if (qi.ReplaceSource)
+                            continue;
                         qi.OutputPath = qi.Options.GainMapCompose
                             ? GetComposeOutputPath(qi.InputPath, qi.Options.Format, null, qi.InputBaseDir)
                             : GetOutputPath(qi.InputPath, qi.Options.Format, qi.InputBaseDir);
@@ -4111,7 +4262,11 @@ namespace FfmpegGui
                 }
             }
 
-            _queueProcessor.Start(concurrency);
+            if (!_queueProcessor.Start(concurrency))
+            {
+                UiLogService.Info(Services.LocalizationService.Instance["queue.running"] + "\n");
+                return;
+            }
             _isQueueRunning = true;
             if (StopAfterCurrentCheck?.IsChecked == true)
             {
@@ -4286,7 +4441,11 @@ namespace FfmpegGui
             if (!_isQueueRunning)
             {
                 int concurrency = GetConcurrencyValue();
-                _queueProcessor.Start(concurrency);
+                if (!_queueProcessor.Start(concurrency))
+                {
+                    UiLogService.Info(Services.LocalizationService.Instance["queue.running"] + "\n");
+                    return;
+                }
                 _isQueueRunning = true;
                 UiLogService.Info($"队列继续，并行: {concurrency} 个任务\n");
             }
@@ -4421,8 +4580,16 @@ namespace FfmpegGui
             // 必须排在所有单输入分支之前；FfmpegCommandBuilder 对 EntropyOnly 是硬拒绝，
             // 入队预览若走它会直接抛异常，任务根本进不了队列。
             if (item.Options.JpegEncoderChoice == Models.JpegEncoderChoice.EntropyOnly)
+            {
+                if (item.ReplaceSource)
+                    return "[replace-source] "
+                           + JpegEntropyService.BuildPreviewCommand(
+                               item.InputPath, item.InputPath,
+                               item.Options.JpegEntropyGainMap,
+                               item.Options.JpegEntropyGainMapMetadata);
                 return JpegEntropyService.BuildPreviewCommand(item.InputPath, item.OutputPath,
                     item.Options.JpegEntropyGainMap, item.Options.JpegEntropyGainMapMetadata);
+            }
 
             // ── 两图 GainMap 合成（由产品服务执行，没有一条对应的 ffmpeg 命令行）──
             // 必须排在所有单输入分支之前：否则预览会显示成"拿底图单跑一次编码"，与实际执行相反。
@@ -5777,17 +5944,22 @@ namespace FfmpegGui
 
         private void SimpleStartQueue_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
         {
-            // 运行中再次点击会重启队列并中断当前任务，需要保护
-            if (_queueProcessor.IsRunning)
+            // 运行中或 Stop 后仍在收尾时再次点击会与旧任务重叠，需要保护
+            if (_queueProcessor.IsRunnerActive)
             {
                 if (LogText != null)
-                    UiLogService.Info("[简洁模式] 队列已在运行中，如需重启请先停止\n");
+                    UiLogService.Info(Services.LocalizationService.Instance["queue.running"] + "\n");
                 return;
             }
 
             int concurrency = GetConcurrencyValue();
             _queueProcessor.RequeueStoppedAndFailed(_queueItems);
-            _queueProcessor.Start(concurrency);
+            if (!_queueProcessor.Start(concurrency))
+            {
+                if (LogText != null)
+                    UiLogService.Info(Services.LocalizationService.Instance["queue.running"] + "\n");
+                return;
+            }
             _isQueueRunning = true;
 
             if (LogText != null)
@@ -6104,7 +6276,7 @@ namespace FfmpegGui
             // 自动编码仅限简洁模式（含从简洁模式返回后 timer 仍在运行的场景，
             // _simpleModeActive=false 时静默跳过，避免在完整模式误启动队列）
             if (!_simpleModeActive) return;
-            if (_queueProcessor.IsRunning) return;
+            if (_queueProcessor.IsRunnerActive) return;
 
             var hasPending = _queueItems.Any(i =>
                 i.IsPending && !i.IsCancelled);
@@ -6112,7 +6284,8 @@ namespace FfmpegGui
             if (hasPending)
             {
                 _queueProcessor.RequeueStoppedAndFailed(_queueItems);
-                _queueProcessor.Start(GetConcurrencyValue());
+                if (!_queueProcessor.Start(GetConcurrencyValue()))
+                    return;
 
                 if (SimpleStatusLabel != null)
                     SimpleStatusLabel.Text = "自动编码运行中...";
@@ -6300,6 +6473,7 @@ namespace FfmpegGui
 
         private async void BrowseOutputDir_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
         {
+            if (_replaceSourceEnabled) return;
             var topLevel = TopLevel.GetTopLevel(this);
             if (topLevel?.StorageProvider == null) return;
 
@@ -7438,6 +7612,8 @@ namespace FfmpegGui
 
         private void ApplyPresetData(Models.PresetData p)
         {
+            // 危险模式不能随预设带入：每次载入预设都要求用户重新勾选并看完 10 秒免责声明。
+            ResetReplaceSourceMode();
             _pendingEncoderPreset = null;
             _pendingPresetMatrix = null;
             // Format / mode handlers still advance the generation and rebuild their normal options,
@@ -8648,7 +8824,7 @@ namespace FfmpegGui
         private void GainMapStart_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
         {
             var loc = Services.LocalizationService.Instance;
-            if (_queueProcessor.IsRunning)
+            if (_queueProcessor.IsRunnerActive)
             {
                 if (GainMapLogText != null) GainMapLogText.Text += loc["gm.running"] + "\n";
                 return;
@@ -8659,7 +8835,11 @@ namespace FfmpegGui
                 return;
             }
             _queueProcessor.RequeueStoppedAndFailed(_queueItems);
-            _queueProcessor.Start(GetConcurrencyValue());
+            if (!_queueProcessor.Start(GetConcurrencyValue()))
+            {
+                if (GainMapLogText != null) GainMapLogText.Text += loc["gm.running"] + "\n";
+                return;
+            }
             _isQueueRunning = true;
             if (GainMapLogText != null) GainMapLogText.Text += loc["gm.started"] + "\n";
             RefreshGainMapProgressIfActive();

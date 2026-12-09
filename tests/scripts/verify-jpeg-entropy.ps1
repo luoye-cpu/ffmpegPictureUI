@@ -215,6 +215,50 @@ function Invoke-Preserve([string]$src, [string]$outDir) {
     return Invoke-Entropy $src $outDir @('--jpeg-icc', 'preserve')
 }
 
+function Invoke-Replace([string]$src, [string[]]$extra = @(), [int]$testPauseMs = 0) {
+    $cliArgs = @('--headless', '-i', $src, '-f', 'jpg', '--jpeg-encoder', 'entropy-only',
+                 '--jpeg-entropy-replace-source', '--log-level', 'Debug') + $extra
+    $log = Join-Path $d ('replace-' + [guid]::NewGuid().ToString('N') + '.log')
+    $errLog = Join-Path $d ('replace-' + [guid]::NewGuid().ToString('N') + '.err')
+    $oldPause = $env:FFMPEGGUI_REPLACE_TEST_PAUSE_MS
+    if ($testPauseMs -gt 0) { $env:FFMPEGGUI_REPLACE_TEST_PAUSE_MS = [string]$testPauseMs }
+    else { Remove-Item Env:FFMPEGGUI_REPLACE_TEST_PAUSE_MS -ErrorAction SilentlyContinue }
+    try {
+        $p = Start-Process -FilePath $exe -ArgumentList $cliArgs -RedirectStandardOutput $log -RedirectStandardError $errLog -NoNewWindow -Wait -PassThru
+    }
+    finally {
+        if ($null -ne $oldPause) { $env:FFMPEGGUI_REPLACE_TEST_PAUSE_MS = $oldPause }
+        else { Remove-Item Env:FFMPEGGUI_REPLACE_TEST_PAUSE_MS -ErrorAction SilentlyContinue }
+    }
+    # Start-Process -Wait 对 GUI 子系统 exe 的队列收尾不保证已落盘；等状态行再读，
+    # 否则会在替换事务尚未 cleanup 时检查临时件，误报“源目录有 .replace.bak”。
+    for ($w = 0; $w -lt 300; $w++) {
+        $probe = Get-Content $log -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
+        if ($probe -match '队列处理完毕') { break }
+        Start-Sleep -Milliseconds 100
+    }
+    Start-Sleep -Milliseconds 200
+    $text = (Get-Content $log -Raw -Encoding UTF8 -ErrorAction SilentlyContinue)
+    if (-not $text) { $text = (Get-Content $errLog -Raw -Encoding UTF8 -ErrorAction SilentlyContinue) }
+    Remove-Item $log, $errLog -Force -ErrorAction SilentlyContinue
+    return [pscustomobject]@{ ExitCode = $p.ExitCode; Log = $text }
+}
+
+function Invoke-Cli([string[]]$cliArgs) {
+    $log = Join-Path $d ('cli-' + [guid]::NewGuid().ToString('N') + '.log')
+    $errLog = Join-Path $d ('cli-' + [guid]::NewGuid().ToString('N') + '.err')
+    $p = Start-Process -FilePath $exe -ArgumentList $cliArgs -RedirectStandardOutput $log -RedirectStandardError $errLog -NoNewWindow -Wait -PassThru
+    $text = (Get-Content $log -Raw -Encoding UTF8 -ErrorAction SilentlyContinue)
+    if (-not $text) { $text = (Get-Content $errLog -Raw -Encoding UTF8 -ErrorAction SilentlyContinue) }
+    Remove-Item $log, $errLog -Force -ErrorAction SilentlyContinue
+    return [pscustomobject]@{ ExitCode = $p.ExitCode; Log = $text }
+}
+
+function Get-ReplaceTemps([string]$sourcePath) {
+    $stem = [IO.Path]::GetFileNameWithoutExtension($sourcePath)
+    return @(Get-ChildItem -LiteralPath $d -Force -Filter ('.' + $stem + '.*.replace.*') -ErrorAction SilentlyContinue)
+}
+
 # ① 源无 ICC：生成默认 Huffman 表源（不要用已优化样本，否则候选可能回退）
 $src = Join-Path $d 'src.jpg'
 & $ff -y -v error -f lavfi -i 'testsrc2=size=320x240:duration=0.1' -frames:v 1 -q:v 3 $src 2>$null
@@ -893,6 +937,120 @@ $truncDir = Join-Path $d 'truncout'
 $r = Invoke-Entropy $trunc $truncDir
 CK ($r.Log -match '失败' -and $r.ExitCode -ne 0) ("截断 JPEG 拒绝（日志点名失败且非 0 退出，实 rc=" + $r.ExitCode + "）")
 CK (-not (Test-Path (Join-Path $truncDir 'trunc.jpg'))) '截断 JPEG 零产物'
+
+# ⑤ 替换源文件模式：候选先做解码像素逐哈希校验，通过后才原子替换源文件。
+#   任何校验失败必须源文件零改动；成功/失败都不得在源目录残留 .replace.tmp / .replace.bak。
+Write-Output "`n--- ⑤ 替换源文件 ---"
+$replaceSrc = Join-Path $d 'replace-source.jpg'
+Copy-Item -LiteralPath $src -Destination $replaceSrc
+$replaceBeforeHash = (Get-FileHash -LiteralPath $replaceSrc -Algorithm SHA256).Hash
+$replaceBeforeRgb = Get-RgbHash $replaceSrc 'replace-before'
+$r = Invoke-Replace $replaceSrc
+CK ($r.ExitCode -eq 0) ("替换模式 exit=0（实 " + $r.ExitCode + "）")
+CK (Test-Path -LiteralPath $replaceSrc) '替换模式源文件仍存在'
+$replaceAfterHash = (Get-FileHash -LiteralPath $replaceSrc -Algorithm SHA256).Hash
+CK ($replaceAfterHash -ne $replaceBeforeHash) '源文件字节已替换'
+CK ($replaceBeforeRgb -and $replaceBeforeRgb -eq (Get-RgbHash $replaceSrc 'replace-after')) '替换后解码 RGB SHA 与源一致'
+$replaceTemp = Get-ReplaceTemps $replaceSrc
+CK ($replaceTemp.Count -eq 0) ("替换成功后源目录无事务临时件（实 " + $replaceTemp.Count + "）")
+
+$replaceMtime = [IO.File]::GetLastWriteTimeUtc($replaceSrc)
+$replaceHash2 = (Get-FileHash -LiteralPath $replaceSrc -Algorithm SHA256).Hash
+$r = Invoke-Replace $replaceSrc
+CK ($r.ExitCode -eq 0) ("已是最终态再跑 exit=0（实 " + $r.ExitCode + "）")
+CK ((Get-FileHash -LiteralPath $replaceSrc -Algorithm SHA256).Hash -eq $replaceHash2) '已是最终态不改源文件字节'
+CK ([IO.File]::GetLastWriteTimeUtc($replaceSrc) -eq $replaceMtime) '已是最终态不改源文件 mtime'
+CK ($r.Log -match '已是最终态|unchanged') '已是最终态状态点名未替换'
+
+# 只读源必须拒绝，源字节与 mtime 不变。
+$readonlySrc = Join-Path $d 'replace-readonly.jpg'
+Copy-Item -LiteralPath $src -Destination $readonlySrc
+Set-ItemProperty -LiteralPath $readonlySrc -Name IsReadOnly -Value $true
+$readonlyHash = (Get-FileHash -LiteralPath $readonlySrc -Algorithm SHA256).Hash
+$r = Invoke-Replace $readonlySrc
+CK ($r.ExitCode -ne 0) ("只读源拒绝（实 rc=" + $r.ExitCode + "）")
+CK ((Get-FileHash -LiteralPath $readonlySrc -Algorithm SHA256).Hash -eq $readonlyHash) '只读源字节不变'
+CK ($r.Log -match 'read-only') '只读源日志点名 read-only'
+Set-ItemProperty -LiteralPath $readonlySrc -Name IsReadOnly -Value $false
+
+# 候选被外部篡改：像素哈希必须 mismatch，源文件零改动且事务临时件被清理。
+$tamperSrc = Join-Path $d 'replace-tamper.jpg'
+$tamperAlt = Join-Path $d 'replace-tamper-alt.jpg'
+& $ff -y -v error -f lavfi -i 'testsrc2=size=2000x1500' -frames:v 1 -q:v 2 $tamperSrc 2>$null
+& $ff -y -v error -f lavfi -i 'testsrc=size=2000x1500' -frames:v 1 -q:v 2 $tamperAlt 2>$null
+$tamperHash = (Get-FileHash -LiteralPath $tamperSrc -Algorithm SHA256).Hash
+$tamperJob = Start-Job -ScriptBlock {
+    param($dir, $alt)
+    $deadline = [DateTime]::UtcNow.AddSeconds(20)
+    while ([DateTime]::UtcNow -lt $deadline) {
+        $f = Get-ChildItem -LiteralPath $dir -Filter '*.replace.tmp' -Force -ErrorAction SilentlyContinue |
+             Select-Object -First 1
+        if ($f) {
+            # 等写入稳定：JpegEntropyService 可能刚 create 文件、还没写完候选；
+            # 过早覆盖会被随后的 WriteAllBytes 覆盖回去，测不到篡改。
+            $len1 = $f.Length
+            Start-Sleep -Milliseconds 200
+            try { $f.Refresh() } catch { }
+            if ($f.Length -ne $len1 -or $f.Length -le 0) { continue }
+            try { Copy-Item -LiteralPath $alt -Destination $f.FullName -Force -ErrorAction Stop; 'tampered'; return }
+            catch { Start-Sleep -Milliseconds 20 }
+        }
+        Start-Sleep -Milliseconds 5
+    }
+    'timeout'
+} -ArgumentList $d, $tamperAlt
+$r = Invoke-Replace $tamperSrc @() 2500
+Wait-Job $tamperJob -Timeout 25 | Out-Null
+$tamperJobOut = Receive-Job $tamperJob
+Remove-Job $tamperJob -Force -ErrorAction SilentlyContinue
+CK ($tamperJobOut -match 'tampered') ("候选篡改已注入（" + $tamperJobOut + "）")
+CK ($r.ExitCode -ne 0 -and $r.Log -match 'pixel hash mismatch|post-replace verification failed') ("篡改候选被校验拒绝（实 rc=" + $r.ExitCode + "）")
+CK ((Get-FileHash -LiteralPath $tamperSrc -Algorithm SHA256).Hash -eq $tamperHash) '篡改候选源文件零改动'
+$tamperTemp = Get-ReplaceTemps $tamperSrc
+CK ($tamperTemp.Count -eq 0) ("篡改失败后无事务临时件（实 " + $tamperTemp.Count + "）")
+
+# GainMap/MPF 容器：主图+增益图两张都必须通过像素哈希。
+$gmSrc = Join-Path $root 'tests/fixtures/jpeg-entropy/gainmap_xmp_src.jpg'
+if (Test-Path $gmSrc) {
+    $gmReplace = Join-Path $d 'replace-gainmap.jpg'
+    Copy-Item -LiteralPath $gmSrc -Destination $gmReplace
+    $gmBefore = (Get-FileHash -LiteralPath $gmReplace -Algorithm SHA256).Hash
+    $r = Invoke-Replace $gmReplace @('--jpeg-entropy-gainmap')
+    CK ($r.ExitCode -eq 0) ("GainMap 替换 exit=0（实 " + $r.ExitCode + "）")
+    CK ((Get-FileHash -LiteralPath $gmReplace -Algorithm SHA256).Hash -ne $gmBefore) 'GainMap 替换已改写源文件'
+    CK ($r.Log -match 'pixel primary' -and $r.Log -match 'pixel gainmap') 'GainMap 主图/增益图均做像素哈希'
+    CK (@(Get-ReplaceTemps $gmReplace).Count -eq 0) 'GainMap 替换后无事务临时件'
+} else {
+    CK $false 'GainMap 替换夹具存在'
+}
+
+# ffmpeg mjpeg 会写 1x2/1x2/1x2 的非标准 4:4:4 采样；采样归一必须通过。
+$layout444 = Join-Path $d 'replace-444.jpg'
+& $ff -y -v error -f lavfi -i 'testsrc2=size=127x95' -frames:v 1 -pix_fmt yuvj444p -q:v 3 $layout444 2>$null
+$r = Invoke-Replace $layout444
+CK ($r.ExitCode -eq 0 -and $r.Log -match 'yuvj444p|替换成功|源文件已替换') ("4:4:4 采样替换通过（实 rc=" + $r.ExitCode + "）")
+CK (@(Get-ReplaceTemps $layout444).Count -eq 0) '4:4:4 替换后无事务临时件'
+
+# CLI 冲突：替换模式不接受输出目录/不覆盖/保留结构/合成，且必须显式 entropy-only + JPEG + 唯一源。
+$conflictSrc = Join-Path $d 'replace-conflict.jpg'
+Copy-Item -LiteralPath $src -Destination $conflictSrc
+$conflictHash = (Get-FileHash -LiteralPath $conflictSrc -Algorithm SHA256).Hash
+$conflictPng = Join-Path $d 'replace-conflict.png'
+& $ff -y -v error -f lavfi -i 'testsrc2=size=64x64' -frames:v 1 $conflictPng 2>$null
+$conflictCases = @(
+    @{ Name = '拒绝 -o'; Args = @('--headless', '-i', $conflictSrc, '-o', (Join-Path $d 'conflict-out'), '-f', 'jpg', '--jpeg-encoder', 'entropy-only', '--jpeg-entropy-replace-source') },
+    @{ Name = '拒绝 --no-overwrite'; Args = @('--headless', '-i', $conflictSrc, '-f', 'jpg', '--jpeg-encoder', 'entropy-only', '--jpeg-entropy-replace-source', '--no-overwrite') },
+    @{ Name = '拒绝 --preserve-structure'; Args = @('--headless', '-i', $conflictSrc, '-f', 'jpg', '--jpeg-encoder', 'entropy-only', '--jpeg-entropy-replace-source', '--preserve-structure') },
+    @{ Name = '拒绝 --compose-gainmap'; Args = @('--headless', '-i', $conflictSrc, '-f', 'jpg', '--jpeg-encoder', 'entropy-only', '--jpeg-entropy-replace-source', '--compose-gainmap') },
+    @{ Name = '拒绝非 JPEG 源'; Args = @('--headless', '-i', $conflictPng, '-f', 'jpg', '--jpeg-encoder', 'entropy-only', '--jpeg-entropy-replace-source') },
+    @{ Name = '拒绝非 entropy-only'; Args = @('--headless', '-i', $conflictSrc, '-f', 'jpg', '--jpeg-entropy-replace-source') },
+    @{ Name = '拒绝重复源'; Args = @('--headless', '-i', $conflictSrc, $conflictSrc, '-f', 'jpg', '--jpeg-encoder', 'entropy-only', '--jpeg-entropy-replace-source') }
+)
+foreach ($case in $conflictCases) {
+    $r = Invoke-Cli $case.Args
+    CK ($r.ExitCode -ne 0) ($case.Name + "（实 rc=" + $r.ExitCode + "）")
+}
+CK ((Get-FileHash -LiteralPath $conflictSrc -Algorithm SHA256).Hash -eq $conflictHash) 'CLI 冲突全部未动源文件'
 
 Write-Output ("===== jpeg-entropy: PASS=$pass FAIL=$fail =====")
 if ($fail -gt 0) { exit 1 }

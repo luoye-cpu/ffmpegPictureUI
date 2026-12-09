@@ -47,6 +47,8 @@ namespace FfmpegGui
             public bool JpegEntropyGainMapExplicit { get; set; }
             /// <summary>GainMap 元数据承载：iso / xmp / both。</summary>
             public string? JpegEntropyGainMapMetadata { get; set; }
+            /// <summary>仅熵编码优化：像素哈希通过后原地替换源文件（危险模式）。</summary>
+            public bool JpegEntropyReplaceSource { get; set; }
             public int Quality { get; set; } = 75;
             public int Concurrency { get; set; } = Environment.ProcessorCount;
             public bool AutoThreads { get; set; } = false;
@@ -483,6 +485,9 @@ namespace FfmpegGui
                         }
                         break;
                     }
+                    case "--jpeg-entropy-replace-source":
+                        result.JpegEntropyReplaceSource = true;
+                        break;
 
                     // ── 扩展选项 (key=value 形式，透传给 FfmpegOptions) ──
                     case var a when a.StartsWith("--"):
@@ -557,6 +562,9 @@ FFmpegPictureUI - 批量图片/动图/视频转换工具
   --no-jpeg-entropy-gainmap  显式关闭（覆盖预设）
   --jpeg-entropy-gainmap-metadata <iso|xmp|both>
                           GainMap 元数据承载；默认 iso（标准 ISO 21496-1），xmp=传统 hdrgm
+  --jpeg-entropy-replace-source
+                          仅 entropy-only + JPEG：先解码像素逐哈希校验，通过后原子替换源文件；
+                          不接受 -o/--no-overwrite/--preserve-structure，且不生成独立输出文件
   -q, --quality <1-100>   质量参数（**默认按格式**：png/apng=100, webp=95, jpg/jpegli=92, avif/jxl/gif=90；
                           引擎路径下若与格式默认值不同会被视为「用户显式指定」并如实承接）
   -j, --jobs, --concurrency <n>  并发任务数 (默认: CPU核心数)
@@ -684,6 +692,42 @@ FFmpegPictureUI - 批量图片/动图/视频转换工具
             if (AppSettings.IsDecodeOnlyFormat(effectiveFormat))
                 throw new InvalidOperationException($"Unsupported output format '{effectiveFormat}': HEIC/HEIF are decode-only.");
 
+            // ── 替换源文件：破坏性模式在建队时把冲突口径钉死，不等到逐项执行 ──
+            if (opts.JpegEntropyReplaceSource)
+            {
+                if (!string.IsNullOrWhiteSpace(opts.OutputDirectory))
+                    throw new InvalidOperationException(
+                        "--jpeg-entropy-replace-source 不接受 -o/--output：该模式不生成独立输出文件。");
+                if (!opts.AllowOverwrite)
+                    throw new InvalidOperationException(
+                        "--jpeg-entropy-replace-source 与 --no-overwrite 冲突：替换源文件本身就要覆盖源文件。");
+                if (opts.PreserveInputStructure)
+                    throw new InvalidOperationException(
+                        "--jpeg-entropy-replace-source 不接受 --preserve-structure：没有输出目录结构。");
+                if (opts.ComposeGainMap)
+                    throw new InvalidOperationException(
+                        "--jpeg-entropy-replace-source 不接受 --compose-gainmap：替换模式只处理已有 JPEG。");
+                if (effectiveFormat.ToLowerInvariant() is not ("jpg" or "jpeg"))
+                    throw new InvalidOperationException(
+                        "--jpeg-entropy-replace-source 只支持 -f jpg / jpeg。");
+                if (baseOptions.JpegEncoderChoice != Models.JpegEncoderChoice.EntropyOnly)
+                    throw new InvalidOperationException(
+                        "--jpeg-entropy-replace-source 要求 --jpeg-encoder entropy-only。");
+
+                var seenSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var file in inputFiles)
+                {
+                    var ext = Path.GetExtension(file).ToLowerInvariant();
+                    if (ext is not (".jpg" or ".jpeg"))
+                        throw new InvalidOperationException(
+                            "--jpeg-entropy-replace-source 只接受 .jpg/.jpeg 源文件：" + file);
+                    var full = SafeFullPath(file);
+                    if (!seenSources.Add(full))
+                        throw new InvalidOperationException(
+                            "--jpeg-entropy-replace-source 检测到重复源文件（同一路径不能并发替换）：" + file);
+                }
+            }
+
             // ── 两图 GainMap 合成：结构错误在**建队时**就拒绝（不等到逐项失败）──
             bool compose = opts.ComposeGainMap;
             if (!compose && opts.ComposeEncoder != null)
@@ -741,6 +785,7 @@ FFmpegPictureUI - 批量图片/动图/视频转换工具
             //   会写到**同一个**目标路径相互覆盖（实机测试 2026-09-28：6 进 3 出、rc=0 静默丢文件）。
             //   同批内的重名一律自动加序号并在 item.Log 点名 —— 绝不允许 rc=0 掩盖丢失。
             var seenOutputs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var replaceSource = opts.JpegEntropyReplaceSource;
 
             // 合成模式：一个任务 = 一对（SDR, HDR）；普通模式：一个文件 = 一个任务
             IEnumerable<(string input, string? gainMapRef)> jobs = compose
@@ -751,7 +796,9 @@ FFmpegPictureUI - 批量图片/动图/视频转换工具
             foreach (var (file, gainMapRef) in jobs)
             {
                 baseDirs.TryGetValue(file, out var baseDir);
-                var outputPath = BuildOutputPath(file, opts, baseDir, effectiveFormat);
+                // 替换源文件模式没有输出路径：OutputPath 只作为“唯一目标 = 源文件”的显式表示；
+                // 真正的写入由 JpegEntropyReplaceService 的同目录 staging 完成。
+                var outputPath = replaceSource ? SafeFullPath(file) : BuildOutputPath(file, opts, baseDir, effectiveFormat);
                 if (gainMapRef != null)
                 {
                     // 命名：<底图名>_gainmap.<ext> —— 一目录里成对文件不会互相覆盖
@@ -761,7 +808,7 @@ FFmpegPictureUI - 批量图片/动图/视频转换工具
                 }
                 string? conflictNote = null;
 
-                if (!seenOutputs.Add(outputPath))
+                if (!replaceSource && !seenOutputs.Add(outputPath))
                 {
                     var outDir = Path.GetDirectoryName(outputPath) ?? opts.OutputDirectory;
                     var stem = Path.GetFileNameWithoutExtension(outputPath);
@@ -797,6 +844,7 @@ FFmpegPictureUI - 批量图片/动图/视频转换工具
                     OutputPath = outputPath,
                     Options = options,
                     GainMapReferencePath = gainMapRef,
+                    ReplaceSource = replaceSource,
                     // 语义修正：这是**输入根目录**（重建相对结构的基准），不是文件所在目录。
                     // QueueProcessor 目前不消费它（CLI 结构保留已在 BuildOutputPath 落实），
                     // 但字段必须语义正确，避免未来接入时踩坑。

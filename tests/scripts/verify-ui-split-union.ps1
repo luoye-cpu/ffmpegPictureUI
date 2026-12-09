@@ -102,8 +102,9 @@ $srcDir = Join-Path $root 'tests/output/sources'
 #   2026-11-24（色彩矩阵 GUI 收口）= **520**：首轮 N11/N12/N13 共 11 条，覆盖 rgb 锁、预设二次回放、
 #   GUI→CLI 采集一致性与 G8 重置提示；R5/R6 复核再增 4 条（NVENC/QSV/AMF 候选集 + NVENC 12-bit 回放）。
 #   2026-12-08（GainMap 熵编码开关）= **524**：ui-core C23 增 4 条（开关显隐、承载下拉、hdrgm 提示、关闭回收）。
+#   2026-12-09（替换源文件免责声明）= **533**：ui-core C24 增 9 条（10s 倒计时、输出目录禁用、取消恢复）。
 #   单体与拆分件由生成器同步，锁表同批抬。
-$expectedOldCount = 524
+$expectedOldCount = 533
 # 一对一改名 ⇒ 新旧总数相同（不是 408/412）
 $expectedNewCount = $expectedOldCount
 
@@ -136,6 +137,12 @@ CK $true "0 前置：仓库安静（无其它 UI 宿主在跑）"
 
 $work = Join-Path $root ('tests/output/ui-split-union/' + [guid]::NewGuid().ToString('N').Substring(0, 12))
 New-Item -ItemType Directory -Path $work -Force | Out-Null
+# 子宿主必须拿到可写 TEMP；裸跑门禁时 %TEMP% 可能是 C:\Windows\TEMP（非提权拒绝）。
+$tmpRoot = Join-Path $work 'tmp'
+New-Item -ItemType Directory -Path $tmpRoot -Force | Out-Null
+$env:TMP = $tmpRoot
+$env:TEMP = $tmpRoot
+$env:TMPDIR = $tmpRoot
 
 function Invoke-Exe([string]$exePath, [string[]]$exeArgs, [int]$timeoutMs) {
     $tag  = [guid]::NewGuid().ToString('N').Substring(0, 8)

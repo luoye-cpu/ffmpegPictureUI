@@ -39,6 +39,12 @@ namespace FfmpegGui.Services
         /// 后：runner 退出（无论取消还是优雅 break）即转 false。
         /// </summary>
         public bool IsRunning => _runner != null && !_runner.IsCompleted && _cts != null && !_cts.IsCancellationRequested;
+
+        /// <summary>
+        /// runner 是否仍在执行（包括 Stop 后取消、但提交后校验/清理尚未结束的收尾期）。
+        /// Start() 用它拒绝新循环，避免旧替换事务与新队列同时操作源文件。
+        /// </summary>
+        public bool IsRunnerActive => _runner != null && !_runner.IsCompleted;
         private readonly Action<QueueItem> _onItemUpdated;
         private readonly Action<bool>? _onQueueStopped;
 
@@ -65,33 +71,25 @@ namespace FfmpegGui.Services
 
         public void SetConcurrency(int c) => _concurrency = Math.Max(1, c);
 
-        public void Start(int? concurrency = null)
+        public bool Start(int? concurrency = null)
         {
+            // ⚠ 2026-12-09：旧 runner 未退出时**拒绝**启动，不再先 Cancel + 等 3s 再起新循环。
+            //   替换源文件的提交后回读故意用 CancellationToken.None（安全优先，不可中断）；
+            //   若旧循环仍活，重建设置会把并发上限重新放大，并让旧/新任务同时碰同一源文件。
+            //   返回 false 由调用方如实告知用户，不能把“没启动”记成“已启动”。
+            if (IsRunnerActive)
+                return false;
+
             if (concurrency.HasValue)
                 _concurrency = Math.Max(1, concurrency.Value);
             // 动态限制：根据可用内存与**队列内容**调整最大并发数（每任务预留见 EstimatePerTaskMemoryMB）
             _concurrency = ClampConcurrencyByMemory(_concurrency, EstimatePerTaskMemoryMB());
-            CancellationTokenSource? oldCts = null;
-            if (_cts != null)
-            {
-                oldCts = _cts;
-                _cts = null;
-                oldCts.Cancel();
-            }
 
-            // ⚠ 2026-09-21 加固 2/3：**先等旧循环真正退出**再启动新循环。
-            //   原先只 Cancel + null ⇒ 旧循环可能仍在 `await Task.WhenAll(tasks)` 收尾，
-            //   新循环立即启动 ⇒ 两批任务重叠（配合加固 1 的共享信号量后已不会超并发，
-            //   但仍避免同一队列被两个循环同时消费、以及并发峰值抖动）。超时兜底 3s，异常不外抛。
-            var prev = _runner;
-            if (prev != null && !prev.IsCompleted)
-            {
-                try { prev.Wait(TimeSpan.FromSeconds(3)); }
-                catch { /* 旧循环的异常不应阻断重启 */ }
-            }
+            // runner 已完成 ⇒ 无活跃任务；旧 CTS 只做收尾释放。
+            CancellationTokenSource? oldCts = _cts;
+            _cts = null;
+            try { oldCts?.Cancel(); } catch { }
             _runner = null;
-            // UI-03：旧 CTS 必须 Dispose（与 RebuildSemaphore 同形），只 Cancel 会逐次泄漏。
-            //   放在 prev.Wait 之后：等旧循环收尾完毕再释放其注册回调，避免 CancelledToken 赛跑。
             try { oldCts?.Dispose(); } catch { }
 
             RebuildSemaphore();
@@ -100,6 +98,7 @@ namespace FfmpegGui.Services
             _cts = new CancellationTokenSource();
             var ct = _cts.Token;
             _runner = Task.Run(() => ProcessAsync(ct));
+            return true;
         }
 
         /// <summary>
@@ -159,19 +158,37 @@ namespace FfmpegGui.Services
             //   取值 192MB = 实测 151.5MB 留 ~27% 余量（峰值随素材/编码器版本浮动）。
             const int plainMB = 192;
             const int linearMB = 1152;  // 并发夹逼通过点 1024MB × 1.125；单任务实测 818.4MB（判据 = verify-gainmap-memory 断言 A/D）
+            const int replaceOverheadMB = 64;
             try
             {
+                var estimate = plainMB;
                 foreach (var it in _queue)
                 {
-                    if (it.Options != null
-                        && (it.Options.JpegGainMap || RawService.IsRawFile(it.InputPath)))
-                        return linearMB;
+                    if (it.Options == null) continue;
+
+                    if (it.Options.JpegGainMap || RawService.IsRawFile(it.InputPath))
+                        estimate = Math.Max(estimate, linearMB);
+
+                    // 替换源文件模式额外持有：候选字节 + 原文件字节（回滚底），
+                    // JpegEntropyService 内部还有源/候选工作副本。按 3 倍源文件大小 +
+                    // 固定余量估算，避免 200MB JPEG 仍按 192MB 预留而并发 OOM。
+                    if (it.ReplaceSource)
+                    {
+                        var source = string.IsNullOrWhiteSpace(it.SourceInputPath)
+                            ? it.InputPath
+                            : it.SourceInputPath;
+                        var length = new FileInfo(source).Length;
+                        var sourceMB = (long)Math.Ceiling(length / (1024.0 * 1024.0));
+                        var replaceMB = sourceMB * 3L + replaceOverheadMB;
+                        estimate = Math.Max(estimate,
+                            (int)Math.Min(int.MaxValue, replaceMB));
+                    }
                 }
-                return plainMB;
+                return estimate;
             }
             catch
             {
-                return linearMB;   // 枚举失败 ⇒ 按最坏情况预留：宁可慢，不可 OOM
+                return linearMB;   // 枚举/取长度失败 ⇒ 按最坏情况预留：宁可慢，不可 OOM
             }
         }
 
@@ -263,6 +280,17 @@ namespace FfmpegGui.Services
         {
             try
             {
+                var replaceSource = captured.ReplaceSource;
+                if (replaceSource)
+                {
+                    // SourceInputPath 是“用户实际提供的源文件”，在预处理改写 InputPath 前钉死。
+                    // JPEG 熵编码没有预处理改写，但这里仍以 SourceInputPath 为准，避免未来接线漂移。
+                    var sourcePath = captured.SourceInputPath;
+                    if (string.IsNullOrWhiteSpace(sourcePath))
+                        sourcePath = inputPath;
+                    captured.OutputPath = Path.GetFullPath(sourcePath);
+                }
+
                 if (string.IsNullOrWhiteSpace(captured.OutputPath))
                 {
                     captured.ExitCode = 1;
@@ -277,6 +305,46 @@ namespace FfmpegGui.Services
                     captured.ExitCode = 1;
                     captured.Status = "失败 (JPEG 熵编码：输出必须是 .jpg/.jpeg)";
                     captured.Log += "[jpeg-entropy] output extension must be .jpg/.jpeg; no silent fallback\n";
+                    return;
+                }
+
+                if (replaceSource)
+                {
+                    captured.Command = JpegEntropyService.BuildPreviewCommand(
+                        outputPath, outputPath,
+                        captured.Options.JpegEntropyGainMap,
+                        captured.Options.JpegEntropyGainMapMetadata);
+                    captured.Log += "[jpeg-replace] mode=replace-source (entropy-only; source overwrite after pixel verification)\n";
+                    var replacement = await JpegEntropyReplaceService.RunAsync(
+                        outputPath,
+                        captured.Options,
+                        captured.Options.Format,
+                        line => captured.Log += line,
+                        ct).ConfigureAwait(false);
+
+                    if (replacement.Success)
+                    {
+                        captured.ExitCode = 0;
+                        captured.Status = replacement.SourceReplaced
+                            ? LocalizationService.Instance["jpeg.replace.status.replaced"]
+                            : LocalizationService.Instance["jpeg.replace.status.unchanged"];
+                        if (replacement.BackupRetained)
+                            captured.MarkWarning(string.Format(
+                                LocalizationService.Instance["jpeg.replace.warning.backup"],
+                                replacement.BackupPath ?? "?"));
+                        if (replacement.Entropy != null)
+                            AppendJpegEntropySuccessLog(captured, replacement.Entropy);
+                    }
+                    else
+                    {
+                        captured.ExitCode = 1;
+                        captured.Status = replacement.SourceUnchanged
+                            ? LocalizationService.Instance["jpeg.replace.status.failed.unchanged"]
+                            : LocalizationService.Instance["jpeg.replace.status.failed.critical"];
+                        captured.Log += "[jpeg-replace] failed: " + (replacement.Error ?? "unknown") + "\n";
+                        if (replacement.BackupRetained && !string.IsNullOrWhiteSpace(replacement.BackupPath))
+                            captured.Log += "[jpeg-replace] backup retained at " + replacement.BackupPath + "\n";
+                    }
                     return;
                 }
 
@@ -296,18 +364,7 @@ namespace FfmpegGui.Services
                 {
                     captured.ExitCode = 0;
                     captured.Status = result.Status;
-                    if (result.UsedSourceFallback)
-                        captured.MarkWarning("entropy-only candidate was not smaller; source copy kept");
-                    captured.Log += $"[jpeg-entropy] done: {result.SourceBytes} -> {result.OutputBytes} B; "
-                                 + $"icc={(result.OutputHasIcc ? "present" : "missing")}\n";
-                    if (result.RemovedExifThumbnailBytes > 0)
-                        captured.Log += $"[jpeg-entropy] EXIF thumbnail removed: {result.RemovedExifThumbnailBytes} B\n";
-                    if (result.AggressiveMetadataCleanup)
-                    {
-                        captured.Log += $"[jpeg-entropy] aggressive: thumbnail={result.RemovedExifThumbnailBytes} B, "
-                                     + $"duplicate={result.RemovedDuplicateSegments} 段/{result.RemovedDuplicateBytes} B, "
-                                     + $"trailing={result.TrimmedTrailingBytes} B, fill={result.RemovedFillBytes} B\n";
-                    }
+                    AppendJpegEntropySuccessLog(captured, result);
                 }
                 else
                 {
@@ -331,6 +388,22 @@ namespace FfmpegGui.Services
             {
                 captured.CompletedAt = DateTimeOffset.UtcNow;
                 _onItemUpdated?.Invoke(captured);
+            }
+        }
+
+        private static void AppendJpegEntropySuccessLog(QueueItem captured, JpegEntropyResult result)
+        {
+            if (result.UsedSourceFallback)
+                captured.MarkWarning("entropy-only candidate was not smaller; source copy kept");
+            captured.Log += $"[jpeg-entropy] done: {result.SourceBytes} -> {result.OutputBytes} B; "
+                         + $"icc={(result.OutputHasIcc ? "present" : "missing")}\n";
+            if (result.RemovedExifThumbnailBytes > 0)
+                captured.Log += $"[jpeg-entropy] EXIF thumbnail removed: {result.RemovedExifThumbnailBytes} B\n";
+            if (result.AggressiveMetadataCleanup)
+            {
+                captured.Log += $"[jpeg-entropy] aggressive: thumbnail={result.RemovedExifThumbnailBytes} B, "
+                             + $"duplicate={result.RemovedDuplicateSegments} 段/{result.RemovedDuplicateBytes} B, "
+                             + $"trailing={result.TrimmedTrailingBytes} B, fill={result.RemovedFillBytes} B\n";
             }
         }
 
@@ -390,6 +463,8 @@ namespace FfmpegGui.Services
                     bool outputExistedBefore = false;
                     var t = Task.Run(async () =>
                     {
+                        try
+                        {
                         // P1-5：下面的预处理会把 captured.InputPath **改写**成临时件（UltraHDR PFM /
                         // RAW→TIFF / MaxDimension 预缩放 PNG），而临时目录在项结束时删除。
                         // 不还原的话，「重新排队」拿着已消失的临时路径重跑必然失败（且错误信息还指向不存在的文件）。
@@ -1953,39 +2028,54 @@ namespace FfmpegGui.Services
                         }
                         finally
                         {
-                            if (captured.ExitCode == 91
-                                && !captured.Log.Contains("[color-out-matrix] ", StringComparison.Ordinal)
-                                && pendingMatrixReports.LastOrDefault(s => s.Contains("contract rejection", StringComparison.Ordinal)) is { } rejected)
-                                captured.Log += rejected + "\n";
-                            ColorMapping.ImageEncoderArgs.WarnSink.Value = previousWarnSink;
-                            ColorMapping.ImageEncoderArgs.RouteWarningsToItemOnly.Value = previousRouting;
-                            // P1-4：未成功的任务不留“看着像成功”的半成品（各专用通路都是直写最终路径 + 无条件 -y）
-                            // 判据用**确证失败**而不是“不算成功”：状态/退出码有任一没落到位时宁可留下文件，也不误删有效产物。
-                            // D6/D7（2026-11-09）：**降级出图 ≠ 失败**——产物是完整的 SDR 基础图，只是 HDR 层
-                            // 未施加（ExitCode=3 + 状态带「降级」）⇒ 必须保留产物（用户拿到可用的图 + 诚实的状态）；
-                            // 否则「清理」分支会把它当半成品删掉，用户连基础图都拿不到（实测 DJI 件 28.7 MB 被误删）。
-                            bool degradedOutput = captured.ExitCode == 3
-                                && captured.Status != null && captured.Status.StartsWith("已完成", StringComparison.Ordinal);
-                            if (!degradedOutput && (captured.HasError || captured.IsStopped
-                                || (captured.ExitCode.HasValue && captured.ExitCode.Value != 0)))
-                                TryDiscardPartialOutput(captured, runOutputPath, outputExistedBefore);
-
-                            // 清理任务内创建的临时目录（RAW 预处理等）
-                            foreach (var dir in tempDirsToCleanup)
+                            try
                             {
-                                try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { }
+                                if (captured.ExitCode == 91
+                                    && !captured.Log.Contains("[color-out-matrix] ", StringComparison.Ordinal)
+                                    && pendingMatrixReports.LastOrDefault(s => s.Contains("contract rejection", StringComparison.Ordinal)) is { } rejected)
+                                    captured.Log += rejected + "\n";
+                                ColorMapping.ImageEncoderArgs.WarnSink.Value = previousWarnSink;
+                                ColorMapping.ImageEncoderArgs.RouteWarningsToItemOnly.Value = previousRouting;
+                                // P1-4：未成功的任务不留“看着像成功”的半成品（各专用通路都是直写最终路径 + 无条件 -y）
+                                // 判据用**确证失败**而不是“不算成功”：状态/退出码有任一没落到位时宁可留下文件，也不误删有效产物。
+                                // D6/D7（2026-11-09）：**降级出图 ≠ 失败**——产物是完整的 SDR 基础图，只是 HDR 层
+                                // 未施加（ExitCode=3 + 状态带「降级」）⇒ 必须保留产物（用户拿到可用的图 + 诚实的状态）；
+                                // 否则「清理」分支会把它当半成品删掉，用户连基础图都拿不到（实测 DJI 件 28.7 MB 被误删）。
+                                bool degradedOutput = captured.ExitCode == 3
+                                    && captured.Status != null && captured.Status.StartsWith("已完成", StringComparison.Ordinal);
+                                if (!captured.ReplaceSource && !degradedOutput
+                                    && (captured.HasError || captured.IsStopped
+                                        || (captured.ExitCode.HasValue && captured.ExitCode.Value != 0)))
+                                    TryDiscardPartialOutput(captured, runOutputPath, outputExistedBefore);
+
+                                // 清理任务内创建的临时目录（RAW 预处理等）
+                                foreach (var dir in tempDirsToCleanup)
+                                {
+                                    try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { }
+                                }
+                                captured.InputPath = originalInputPath;   // P1-5：临时件已删，路径必须回到真实源文件
+                                captured.Options.ColorMatrix = requestedInputMatrix;
+                                captured.Options.ColorSourceDeclPrimaries = requestedSourcePrimaries;
+                                captured.Options.ColorSourceDeclTrc = requestedSourceTrc;
+                                captured.Options.ColorSourceProvenance = null;
+                                captured.CompletedAt ??= DateTimeOffset.UtcNow;
+                                captured.TerminalReady = true;
+                                _onItemUpdated?.Invoke(captured);
                             }
-                            captured.InputPath = originalInputPath;   // P1-5：临时件已删，路径必须回到真实源文件
-                            captured.Options.ColorMatrix = requestedInputMatrix;
-                            captured.Options.ColorSourceDeclPrimaries = requestedSourcePrimaries;
-                            captured.Options.ColorSourceDeclTrc = requestedSourceTrc;
-                            captured.Options.ColorSourceProvenance = null;
-                            captured.CompletedAt ??= DateTimeOffset.UtcNow;
-                            captured.TerminalReady = true;
-                            _onItemUpdated?.Invoke(captured);
+                            finally
+                            {
+                                // 并发槽统一由 lambda 最外层 finally 归还；这里不再重复 Release，
+                                // 否则清理阶段的异常路径会触发 SemaphoreFullException。
+                            }
+                        }
+                        }
+                        finally
+                        {
+                            // 覆盖 lambda 的预处理（captured.Options 取用等）、任务主体和清理：
+                            // 即使前置代码在进入主体 try 之前抛异常，也不能永久少一个并发槽。
                             sem.Release();
                         }
-                    }, ct);
+                    });
 
                     tasks.Add(t);
                 }

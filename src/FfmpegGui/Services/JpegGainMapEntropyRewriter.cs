@@ -35,7 +35,8 @@ internal static class JpegGainMapEntropyRewriter
         FfmpegOptions options,
         bool allowOverwriteExisting,
         StringBuilder logs,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool captureCandidate = false)
     {
         void Log(string line)
         {
@@ -194,12 +195,19 @@ internal static class JpegGainMapEntropyRewriter
                 secondaryBytes, Slice(outputBytes, primarySize, secondaryFinal.Length));
             if (structureError != null) return Fail("增益图结构复核失败：" + structureError);
 
-            var outDir = Path.GetDirectoryName(Path.GetFullPath(outputPath));
-            if (!string.IsNullOrWhiteSpace(outDir)) Directory.CreateDirectory(outDir);
-
-            await File.WriteAllBytesAsync(outputPath, outputBytes, ct).ConfigureAwait(false);
-            Log($"[jpeg-entropy] GainMap delivered {outputPath} ({sourceBytes.Length} -> {outputBytes.Length} B), " +
-                $"metadata={mode}, MPF primary={primarySize} B gain={secondaryFinal.Length} B offset={gainOffset}");
+            if (!captureCandidate)
+            {
+                var outDir = Path.GetDirectoryName(Path.GetFullPath(outputPath));
+                if (!string.IsNullOrWhiteSpace(outDir)) Directory.CreateDirectory(outDir);
+                await File.WriteAllBytesAsync(outputPath, outputBytes, ct).ConfigureAwait(false);
+                Log($"[jpeg-entropy] GainMap delivered {outputPath} ({sourceBytes.Length} -> {outputBytes.Length} B), " +
+                    $"metadata={mode}, MPF primary={primarySize} B gain={secondaryFinal.Length} B offset={gainOffset}");
+            }
+            else
+            {
+                Log($"[jpeg-entropy] GainMap candidate captured in memory ({sourceBytes.Length} -> {outputBytes.Length} B), " +
+                    $"metadata={mode}, MPF primary={primarySize} B gain={secondaryFinal.Length} B offset={gainOffset}");
+            }
 
             return new JpegEntropyResult
             {
@@ -224,6 +232,7 @@ internal static class JpegGainMapEntropyRewriter
                 MetadataSavedBytes = optimizedPrimary.MetadataSavedBytes + optimizedSecondary.MetadataSavedBytes,
                 Command = BuildPreview(exe, mode),
                 Log = logs.ToString(),
+                CandidateBytes = captureCandidate ? outputBytes : null,
             };
         }
         catch (OperationCanceledException)
