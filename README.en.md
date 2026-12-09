@@ -4,7 +4,7 @@
 
 **v1.6.0** — 2026-09-28 Release · Cross-platform batch image / animation / video converter built on Avalonia UI, wrapping `ffmpeg` / `ffprobe` plus external encoders (`cjxl` / `djxl` / `cjpegli` / `JxrEncApp` / `JxrDecApp`).
 
-> ℹ️ This README documents the **released stable v1.6.0**; **this working tree is on the `v1.6.0-rc2` release-candidate line** (latest entries in [CHANGELOG.en.md](CHANGELOG.en.md)).
+> ℹ️ This README documents the **released stable v1.6.0**; **this working tree is on the `v1.6.0-rc5` release-candidate line** (latest entries in [CHANGELOG.en.md](CHANGELOG.en.md)).
 
 QQ Group: 754439779 | [Join Group](https://qm.qq.com/q/M2181PvCkW)
 
@@ -222,12 +222,22 @@ made in both places. §7 of each in-repo document lists the deliberate differenc
 
 ## 📝 Changelog
 
-Current version **v1.6.0** (2026-09-28). Full release history: **[CHANGELOG.en.md](CHANGELOG.en.md)**.
+Current stable release **v1.6.0** (2026-09-28); the working tree is on **v1.6.0-rc5**. Only versions that added **new features** are listed below; fixes and full release history live in **[CHANGELOG.en.md](CHANGELOG.en.md)**.
 
-> ℹ️ "Current version" above refers to the **released stable build** (git tag `1.6.0` @ 2026-09-28).
-> **This working tree is on the `v1.6.0-beta10` development line** (`<Version>` in `src/FfmpegGui/FfmpegGui.csproj`
-> = `1.6.0-beta10`); its changes are recorded under the `v1.6.0-beta10` and later entries of **[CHANGELOG.en.md](CHANGELOG.en.md)**.
-> The README body has not been kept in step with the beta line.
+| Version | New features |
+|---|---|
+| **v1.6.0** (2026-09-28) | Full bilingual localization (main window + 6 standalone windows, live refresh on switch); top-right settings menu (rendering backend / theme / language / cache directory); new `RenderingMode` with four options (auto / angle / vulkan / software) |
+| **v1.6.0-beta4** (2026-10-01) | RAW output gamut modes `--raw-color-target rec2020 / auto / rec709` (CLI + GUI); `--jxl-modular` option; floating-point JXL input |
+| **v1.6.0-beta9** (2026-10-26) | DNG input rendered through the Adobe DNG SDK (OpcodeList applied); two-image GainMap composition; AVIF output ICC description |
+| **v1.6.0-beta11** (2026-11-03) | Telegram Sticker (WEBM) animated output: VP9 + alpha, 512 px long edge, ≤3 s / ≤30 fps, no audio, 256 KB size-budget loop |
+| **v1.6.0-beta13** (2026-11-13) | JXL gain-map `jhgm` write and read-side detection; output-matrix selection (`--color-out-matrix` / GUI) |
+| **v1.6.0-beta15** (2026-11-15) | ICC-only delivery now adds a matching CICP payload, producing ICC + CICP dual write; AVIF static output writes ICC through avifenc |
+| **v1.6.0-beta17** (2026-11-16) | PNG oxipng exposed as a standalone post-processing level (`off/default/max/zopfli15/zopfli30`), shown for static PNG only |
+| **v1.6.0-rc1** (2026-11-18) | JXR container content read per T.832; HDR output stays HDR; JXR output writes SDR `COLOR_SPACE` / HDR `PTM` metadata and carries ICC |
+| **v1.6.0-rc2** (2026-11-24) | Execution log supports `Ctrl+A` / `Ctrl+C` select-all copy; independent ICC/CICP readers for JPEG APP2, WebP ICCP, TIFF/BigTIFF and AVIF `colr` |
+| **v1.6.0-rc3** (2026-11-25) | Twelve named color-space output types unified; Apple / OnePlus / OPPO private HEIC GainMap parsing and rebuild as standard ISO 21496-1 |
+| **v1.6.0-rc4** (2026-12-07) | Every JPEG output writes an explicit ICC profile (sRGB also gets the standard v4.4 ICC); GainMap JPEG base images carry ICC too |
+| **v1.6.0-rc5** (2026-12-08) | JPEG entropy-only levels `basic / aggressive`; lossless GainMap/MPF entropy rewrite (`--jpeg-entropy-gainmap`, metadata `iso / xmp / both`) |
 
 
 ## 📄 License

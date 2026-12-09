@@ -4,7 +4,7 @@
 
 **v1.6.0** — 2026-09-28 发布 · 基于 Avalonia UI 的跨平台批量图片 / 动图 / 视频转换工具，封装 `ffmpeg` / `ffprobe` + 外部编码器（`cjxl` / `djxl` / `cjpegli` / `JxrEncApp` / `JxrDecApp`）。
 
-> ℹ️ 本 README 记述的是**已发布的稳定版 v1.6.0**；**本工作区当前为 `v1.6.0-rc2` 发布候选线**（最新条目见 [CHANGELOG.md](CHANGELOG.md)）。
+> ℹ️ 本 README 记述的是**已发布的稳定版 v1.6.0**；**本工作区当前为 `v1.6.0-rc5` 发布候选线**（最新条目见 [CHANGELOG.md](CHANGELOG.md)）。
 
 QQ 交流群：754439779 | [点击加群](https://qm.qq.com/q/M2181PvCkW)
 
@@ -215,11 +215,22 @@ ffmpegPictureUI/
 
 ## 📝 更新日志
 
-当前版本 **v1.6.0**（2026-09-28）。完整版本历史见 **[CHANGELOG.md](CHANGELOG.md)**。
+当前稳定版 **v1.6.0**（2026-09-28），工作区为 **v1.6.0-rc5**。以下只列 1.6.0 系列**有新增功能的版本**；修复与完整版本记录见 **[CHANGELOG.md](CHANGELOG.md)**。
 
-> ℹ️ 上句中的「当前版本」指**已发布的稳定版**（对应 git tag `1.6.0` @ 2026-09-28）。
-> **本工作区当前为 `v1.6.0-beta10` 开发线**（`src/FfmpegGui/FfmpegGui.csproj` 的 `<Version>` = `1.6.0-beta10`），
-> 该开发线的变更记录见 **[CHANGELOG.md](CHANGELOG.md)** 的 `v1.6.0-beta10` 及其后条目；README 正文未随 beta 线同步更新。
+| 版本 | 新增功能 |
+|---|---|
+| **v1.6.0** (2026-09-28) | 双语完整本地化（主窗口 + 6 个独立窗口，切换即时刷新）；右上角设置菜单（渲染后端 / 主题 / 语言 / 缓存目录）；新增 `RenderingMode` 四档（auto / angle / vulkan / software） |
+| **v1.6.0-beta4** (2026-10-01) | RAW 输出色域模式 `--raw-color-target rec2020 / auto / rec709`（CLI + GUI）；`--jxl-modular` 选项；浮点 JXL 读取 |
+| **v1.6.0-beta9** (2026-10-26) | DNG 输入走 Adobe DNG SDK 渲染（含 OpcodeList）；两图 GainMap 合成；AVIF 出口 ICC 描述 |
+| **v1.6.0-beta11** (2026-11-03) | 动图输出新增 Telegram Sticker (WEBM)：VP9 + alpha、长边 512、≤3s / ≤30fps、无音轨、256KB 体积闭环 |
+| **v1.6.0-beta13** (2026-11-13) | JXL 增益图 `jhgm` 写出与读侧识别；输出矩阵选择（`--color-out-matrix` / GUI） |
+| **v1.6.0-beta15** (2026-11-15) | ICC-only 时自动补同源 CICP，交付 ICC + CICP 双写；AVIF 静态出口经 avifenc 真正写入 ICC |
+| **v1.6.0-beta17** (2026-11-16) | PNG oxipng 独立为后处理档位（`off/default/max/zopfli15/zopfli30`），仅静态 PNG 显示 |
+| **v1.6.0-rc1** (2026-11-18) | JXR 按 T.832 读取真实容器内容；HDR 出口自动保持 HDR；JXR 出口写 SDR `COLOR_SPACE` / HDR `PTM` 元数据并携带 ICC |
+| **v1.6.0-rc2** (2026-11-24) | 执行日志支持 `Ctrl+A` / `Ctrl+C` 全选复制；JPEG APP2、WebP ICCP、TIFF/BigTIFF、AVIF `colr` 的 ICC/CICP 独立读取 |
+| **v1.6.0-rc3** (2026-11-25) | 12 个具名色彩空间输出类型统一收口；Apple / OnePlus / OPPO 私有 HEIC GainMap 解析与标准 ISO 21496-1 重建 |
+| **v1.6.0-rc4** (2026-12-07) | JPEG 出口一律写显式 ICC（sRGB 也写标准 v4.4 ICC）；GainMap JPEG 底图同样携带 ICC |
+| **v1.6.0-rc5** (2026-12-08) | JPEG 仅熵编码两档 `basic / aggressive`；GainMap/MPF 无损熵编码重写（`--jpeg-entropy-gainmap`，元数据 `iso / xmp / both`） |
 
 
 ## 📄 许可
