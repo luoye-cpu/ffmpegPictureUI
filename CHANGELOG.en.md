@@ -13,6 +13,25 @@ All notable changes to this project are documented in this file.
 
 ## 📝 Changelog
 
+### Unreleased (2026-12-08) — JPEG entropy-only GainMap/MPF switch (ISO 21496-1 / legacy XMP)
+
+- **Switch**: adds `--jpeg-entropy-gainmap` / `--no-jpeg-entropy-gainmap`, off by default. When off, GainMap/MPF stays fail-closed with zero output; only when on does the dedicated lossless rewrite run.
+- **Lossless rewrite**: primary and gain images each run through `jpegtran -copy all -optimize`; DCT coefficients, quantization tables, sampling, dimensions, and pixels are unchanged. After per-image SOF/DQT/dimension/component/precision/EOI validation, the APP2 MPF secondary size/offset is rebuilt.
+- **Selectable carrier**: `--jpeg-entropy-gainmap-metadata iso|xmp|both` (default `iso`). `iso` writes ISO 21496-1 (APP2, per-channel min/max/gamma/offset with denominator 1,000,000); `xmp` writes hdrgm XMP; `both` writes both. Existing source payloads are reused when present; otherwise generated from parsed per-channel metadata.
+- **UI / presets**: only JPEG + “entropy-only” shows the “process GainMap (MPF primary + gain image)” switch and the carrier combo (standard ISO / legacy XMP / both), default `iso`; presets carry nullable fields, and old presets without them replay as off.
+- **Gates**: `verify-jpeg-entropy` **157/0** (real GainMap fixture: off rejection, ISO, XMP, both+aggressive, MPF size/offset, DQT/SOF, decoded pixel hashes for both images, per-channel ISO fractions, XMP-only / ISO-only / missing-Channels / ISO-in-primary / backward-direction flags, the canonical `hdrgm:BaseRenditionIsHDR` casing, zero-output invalid pseudo-GainMap, plus ordinary single-image JPEG still using the normal path while the switch is on); `verify-ui-host` **524/0** (ui-core C23 four wiring assertions); `verify-module-registry` **12/0**; `verify-ui-split-union` **524=524**; build 0 warnings / 0 errors.
+- **Boundary**: only exactly-two-image GainMap containers; generic MPO, multi-image MPF, Apple-proprietary GainMap, and multiple XMP/ISO segments are not covered. No version bump or package in this change.
+
+### v1.6.0-rc5 (2026-12-08) — Two JPEG entropy-optimization levels: thumbnail cleanup in Basic, structural redundancy cleanup in Aggressive
+
+- **Basic (default)**: `jpegtran -copy all -optimize` rewrites the Huffman tables and removes the EXIF IFD1 thumbnail, followed by standard ICC normalization/embedding. The thumbnail is removed only when IFD1 is after all IFD0/Exif/GPS/Interop referenced data and has no further IFD; incomplete reference enumeration or an undecidable layout is skipped fail-closed. Duplicate APP/COM segments, EOI trailing bytes, and marker fill bytes are not product-level cleanup in Basic.
+- **Aggressive**: adds byte-identical duplicate APP/COM removal, EOI trailing-data truncation, and marker fill-byte normalization on top of Basic; ICC still only gets standard replacement, with no internal ICC tag deduplication/reordering.
+- **CLI / UI / presets**: `--jpeg-entropy-level basic|aggressive` (aliases `base/safe/基础`, `max/激进`); the GUI gets a level combo and matching hint; presets without the key replay as Basic.
+- **GainMap/MPF remain fail-closed**: a GainMap JPEG is a primary-plus-MPF-secondary container. jpegtran optimizes only the primary and changes its length, invalidating the secondary-image offsets in the APP2 MPF; allowing it would produce a file whose secondary image is unreachable. It is therefore rejected before entropy coding with zero output. A dedicated MPF-aware rewriter is not part of this release. The metadata cleaner also never deduplicates ICC/MPF APP2 segments or APP1 segments containing `hdrgm`/`GainMap`/`21496-1`.
+- **Gates**: `verify-jpeg-entropy` **94/0**; `verify-ui-host` **520/0**; `verify-module-registry` **11/0**; build 0 warnings / 0 errors.
+- **RC5 packages**: `FFmpegPictureUI-v1.6.0-rc5-x64.7z` 12,255,326 B / SHA-256 `F0BAA8A7FF0527B12B484FAD0F61FAFE43AA23A2BD176CFFA871638682DB0999`; `FFmpegPictureUI-v1.6.0-rc5-x64-full.7z` 56,633,154 B / SHA-256 `40AD9AA28B856B10193A103D73C750A2D108F0D4CFBE70D9AA774CED430E8195`. In-package `FfmpegGui.exe` is 25,316,864 B with `ProductVersion=1.6.0-rc5+8b552057e90b01f1b6293597b95bbaa6ffd07c85`; sha256[:16] is `F1CE58472B5E1CE7` (app) / `FE73FFCA6BA847F7` (full). `7z t` passed for both; `verify-release-package` **16/0**; `verify-package-gui-starts` **6/0 + 1 SKIP** (elevated-session tray check ⑥, not a product failure).
+- **Boundary**: no lossless MPF/GainMap optimization; the 107-gate full baseline was not run; `probe:bench` remains a known load-sensitive item and is not in the release list.
+
 ### v1.6.0-rc4 (2026-12-07) — Explicit ICC on every JPEG export (v4.4 by default)
 
 - **JPEG always gets an ICC**: `jpg`/`jpeg`/`jpegli` no longer rely on the implicit "unlabeled means sRGB" convention; sRGB also gets a standard ICC. Generated profiles are **ICC v4.4** (ICC.1:2022, profile version `4.4.0.0`, with a `cicp` tag; measured 612 B for sRGB).

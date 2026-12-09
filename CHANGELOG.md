@@ -12,6 +12,25 @@
 
 ## 📝 更新日志
 
+### 未发布（2026-12-08）— JPEG 熵编码 GainMap/MPF 开关（ISO 21496-1 / 传统 XMP）
+
+- **开关**：新增 `--jpeg-entropy-gainmap` / `--no-jpeg-entropy-gainmap`，默认关闭。关闭时 GainMap/MPF 仍 fail-closed 拒绝、零产物；打开后才进入专用无损重写。
+- **无损重写**：主图与增益图分别走 `jpegtran -copy all -optimize`，不改 DCT 系数、量化表、采样、尺寸与像素；逐图复核 SOF/DQT/尺寸/分量/位深/EOI 后，重建 APP2 MPF 的副图 size/offset。
+- **承载可选**：`--jpeg-entropy-gainmap-metadata iso|xmp|both`（默认 `iso`）。`iso` 写 ISO 21496-1（APP2，逐通道 min/max/gamma/offset，分母 1,000,000）；`xmp` 写 hdrgm XMP；`both` 双写。源已有对应载荷时优先复用，缺失时按已解析的逐通道元数据生成。
+- **UI / 预设**：仅 JPEG + “仅熵编码优化”档显示“处理 GainMap（MPF 主图 + 增益图）”开关与“GainMap 元数据承载”下拉（标准 ISO / 传统 XMP / 两者），默认 `iso`；预设新增可空字段，旧预设缺省为关闭。
+- **门禁**：`verify-jpeg-entropy` **157/0**（新增真 GainMap 夹具：关闭拒绝、ISO、XMP、both+aggressive、MPF size/offset、DQT/SOF、两图解码像素哈希、ISO 逐通道分数、XMP-only / ISO-only / XMP 缺 Channels / ISO 在主图 / backward-direction flags、规范 `hdrgm:BaseRenditionIsHDR` 大小写、无效伪 GainMap 零产物；并断言开关打开时普通单图 JPEG 仍走原有单图路径）；`verify-ui-host` **524/0**（ui-core C23 四条开关联动）；`verify-module-registry` **12/0**；`verify-ui-split-union` **524=524**；构建 0 警告 / 0 错误。
+- **边界**：仅支持恰好 2 张图的 GainMap 容器；通用 MPO、多图 MPF、Apple 专有 GainMap、多 XMP/ISO 段尚未覆盖；本版未升版本位、未出包。
+
+### v1.6.0-rc5 (2026-12-08) — JPEG 熵编码两档：缩略图归基础档，激进档清理结构冗余
+
+- **基础档（Basic，默认）**：`jpegtran -copy all -optimize` 重写 Huffman 表，并删除 EXIF IFD1 缩略图；再做标准 ICC 归一/补写。缩略图删除只在 IFD1 位于所有 IFD0/Exif/GPS/Interop 引用数据之后、且 IFD1 之后没有后续 IFD 时执行；引用枚举不完整或布局不可判定时 fail-closed 跳过。重复 APP/COM、EOI 尾随与 Marker Fill Bytes 不在基础档做产品级清理。
+- **激进档（Aggressive）**：在基础档之上增加逐字节重复 APP/COM 删除、EOI 后尾随数据截断、头段 Marker Fill Bytes 归一；ICC 仍只做标准替换，不做 ICC 内部 Tag 去重/重排。
+- **CLI / UI / 预设**：`--jpeg-entropy-level basic|aggressive`（兼容 `base/safe/基础`、`max/激进`）；GUI 增加“优化档位”下拉与对应提示；旧预设无此键时回放为 Basic。
+- **GainMap/MPF 仍 fail-closed**：GainMap JPEG 是“主图 + MPF 副图”容器，jpegtran 只优化主图并改变其长度，APP2 MPF 中的副图偏移会失效；直接放行会产出副图不可达的坏文件。因此当前在进入熵编码前拒绝，零产物；专用 MPF-aware 重写不在本版范围。元数据清理器也不会把 ICC/MPF APP2 或含 `hdrgm`/`GainMap`/`21496-1` 的 APP1 参与去重。
+- **门禁**：`verify-jpeg-entropy` **94/0**；`verify-ui-host` **520/0**；`verify-module-registry` **11/0**；构建 0 警告 / 0 错误。
+- **RC5 出货包**：`FFmpegPictureUI-v1.6.0-rc5-x64.7z` 12,255,326 B / SHA-256 `F0BAA8A7FF0527B12B484FAD0F61FAFE43AA23A2BD176CFFA871638682DB0999`；`FFmpegPictureUI-v1.6.0-rc5-x64-full.7z` 56,633,154 B / SHA-256 `40AD9AA28B856B10193A103D73C750A2D108F0D4CFBE70D9AA774CED430E8195`。包内 `FfmpegGui.exe` 25,316,864 B，`ProductVersion=1.6.0-rc5+8b552057e90b01f1b6293597b95bbaa6ffd07c85`，sha256[:16] app `F1CE58472B5E1CE7` / full `FE73FFCA6BA847F7`。`7z t` 两档通过；`verify-release-package` **16/0**；`verify-package-gui-starts` **6/0 + 1 SKIP**（提权会话托盘 ⑥，非产品红）。
+- **边界**：未做 MPF/GainMap 的无损优化；未跑 107 条全量基线；`probe:bench` 仍为已知负载敏感项，不纳入发布清单。
+
 ### v1.6.0-rc4 (2026-12-07) — JPEG 出口一律写显式 ICC（默认 v4.4）
 
 - **JPEG 默认补 ICC**：`jpg`/`jpeg`/`jpegli` 出口不再依赖“未标注即 sRGB”的隐含语义；sRGB 也写标准 ICC。自生成 profile 固定为 **ICC v4.4**（ICC.1:2022，profile version `4.4.0.0`，含 `cicp` tag，612 B sRGB 实测）。
