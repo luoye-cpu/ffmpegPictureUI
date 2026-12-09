@@ -255,6 +255,85 @@ namespace FfmpegGui.Services
             return removed;
         }
 
+        /// <summary>
+        /// JPEG 专属“仅熵编码优化”通道。只调 jpegtran；不进入 ffmpeg / 色彩引擎 / GainMap 管线。
+        /// 任何需要重编码像素的选项都在服务层 fail-closed，绝不静默降级成有损重编码。
+        /// </summary>
+        private async Task ProcessJpegEntropyOnlyAsync(QueueItem captured, string inputPath, CancellationToken ct)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(captured.OutputPath))
+                {
+                    captured.ExitCode = 1;
+                    captured.Status = "失败 (JPEG 熵编码：输出路径为空)";
+                    return;
+                }
+
+                var outputPath = Path.GetFullPath(captured.OutputPath);
+                var ext = Path.GetExtension(outputPath).ToLowerInvariant();
+                if (ext is not (".jpg" or ".jpeg"))
+                {
+                    captured.ExitCode = 1;
+                    captured.Status = "失败 (JPEG 熵编码：输出必须是 .jpg/.jpeg)";
+                    captured.Log += "[jpeg-entropy] output extension must be .jpg/.jpeg; no silent fallback\n";
+                    return;
+                }
+
+                captured.Command = JpegEntropyService.BuildPreviewCommand(inputPath, outputPath);
+                captured.Log += "[jpeg-entropy] mode=entropy-only (DCT coefficients untouched)\n";
+                var result = await JpegEntropyService.RunAsync(
+                    inputPath,
+                    outputPath,
+                    captured.Options,
+                    captured.Options.Format,
+                    captured.Options.AllowOverwriteExisting,
+                    line => captured.Log += line,
+                    ct).ConfigureAwait(false);
+
+                captured.Command = result.Command ?? captured.Command;
+                if (result.Success)
+                {
+                    captured.ExitCode = 0;
+                    captured.Status = result.Status;
+                    if (result.UsedSourceFallback)
+                        captured.MarkWarning("entropy-only candidate was not smaller; source copy kept");
+                    captured.Log += $"[jpeg-entropy] done: {result.SourceBytes} -> {result.OutputBytes} B; "
+                                 + $"icc={(result.OutputHasIcc ? "present" : "missing")}\n";
+                    if (result.RemovedExifThumbnailBytes > 0)
+                        captured.Log += $"[jpeg-entropy] EXIF thumbnail removed: {result.RemovedExifThumbnailBytes} B\n";
+                    if (result.AggressiveMetadataCleanup)
+                    {
+                        captured.Log += $"[jpeg-entropy] aggressive: thumbnail={result.RemovedExifThumbnailBytes} B, "
+                                     + $"duplicate={result.RemovedDuplicateSegments} 段/{result.RemovedDuplicateBytes} B, "
+                                     + $"trailing={result.TrimmedTrailingBytes} B, fill={result.RemovedFillBytes} B\n";
+                    }
+                }
+                else
+                {
+                    captured.ExitCode = 1;
+                    captured.Status = "失败 (JPEG 熵编码优化)";
+                    captured.Log += $"[jpeg-entropy] failed: {result.Error}\n";
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                captured.ExitCode = 1;
+                captured.Status = "失败 (JPEG 熵编码：已取消)";
+            }
+            catch (Exception ex)
+            {
+                captured.ExitCode = 1;
+                captured.Status = "失败 (JPEG 熵编码优化)";
+                captured.Log += $"[jpeg-entropy] exception: {ex.Message}\n";
+            }
+            finally
+            {
+                captured.CompletedAt = DateTimeOffset.UtcNow;
+                _onItemUpdated?.Invoke(captured);
+            }
+        }
+
         private async Task ProcessAsync(CancellationToken ct)
         {
             // ⚠ 2026-09-21 加固 1/3：使用**共享字段**信号量（跨循环），不再每次 new。
@@ -373,6 +452,14 @@ namespace FfmpegGui.Services
                         captured.Status = "处理中";
                         captured.StartedAt = DateTimeOffset.UtcNow;
                         _onItemUpdated?.Invoke(captured);
+
+                        // JPEG 专属“仅熵编码优化”不进入 ffmpeg/色彩/GainMap 管线：
+                        // 它只重写 Huffman 表，任何像素重编码或色彩转换都会破坏“系数无损”。
+                        if (captured.Options.JpegEncoderChoice == Models.JpegEncoderChoice.EntropyOnly)
+                        {
+                            await ProcessJpegEntropyOnlyAsync(captured, originalInputPath, ct).ConfigureAwait(false);
+                            return;
+                        }
 
                         // Shared preflight runs before engine/legacy dispatch and any encoding.
                         ColorMapping.ImageEncoderArgs.ValidateAvifRequestedBitDepth(captured.Options);
@@ -8598,6 +8685,12 @@ namespace FfmpegGui.Services
                 WebpCompressionLevel = original.WebpCompressionLevel,
                 JpegHuffman = original.JpegHuffman,
                 JpegDct = original.JpegDct,
+                JpegProgressiveId = original.JpegProgressiveId,
+                JpegEncoderChoice = original.JpegEncoderChoice,
+                JpegEntropyIccOptimize = original.JpegEntropyIccOptimize,
+                JpegEntropyLevel = original.JpegEntropyLevel,
+                JpegEntropyGainMap = original.JpegEntropyGainMap,
+                JpegEntropyGainMapMetadata = original.JpegEntropyGainMapMetadata,
                 JpegGainMap = original.JpegGainMap,
                 JpegGainMapQuality = original.JpegGainMapQuality,
                 JpegGainMapTargetNits = original.JpegGainMapTargetNits,

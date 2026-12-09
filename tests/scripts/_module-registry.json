@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-11-25",
+  "updated": "2026-12-08",
   "plan": "docs/TEST_MODULE_PLAN_2026-11-12.md",
   "notes": [
     "机读模块账本（批 1）：能力域→承载门禁→判据档位→断言数锁 的单一真值；verify-module-registry.ps1 按它判红。",
@@ -28,10 +28,10 @@
   "locks": {
     "ui-host-arms": {
       "file": "tests/scripts/verify-ui-host.ps1",
-      "desc": "verify-ui-host 五件逐件 Expected + $aggExpected 合计锁；2026-11-24 N11/N12/N13 色彩矩阵 GUI 收口 +11、R5/R6 +4，ui-core 92→107，合计 505→520。历史抬表原因见 verify-ui-host 文件头。",
-      "value": 520,
+      "desc": "verify-ui-host 五件逐件 Expected + $aggExpected 合计锁；2026-11-24 N11/N12/N13 色彩矩阵 GUI 收口 +11、R5/R6 +4，ui-core 92→107，合计 505→520；2026-12-08 GainMap 熵编码开关 C23 +4 ⇒ ui-core 111、合计 524。历史抬表原因见 verify-ui-host 文件头。",
+      "value": 524,
       "members": {
-        "ui-core": 107,
+        "ui-core": 111,
         "ui-mode": 66,
         "ui-color": 103,
         "ui-sweep": 169,
@@ -45,8 +45,8 @@
     },
     "ui-split-union": {
       "file": "tests/scripts/verify-ui-split-union.ps1",
-      "desc": "单体断言名并集锁（$expectedOldCount；2026-11-24 N11/N12/N13 色彩矩阵 GUI 收口 +11、R5/R6 +4 ⇒ 520）",
-      "value": 520
+      "desc": "单体断言名并集锁（$expectedOldCount；2026-11-24 N11/N12/N13 色彩矩阵 GUI 收口 +11、R5/R6 +4 ⇒ 520；2026-12-08 C23 +4 ⇒ 524）",
+      "value": 524
     },
     "script-timeouts": {
       "file": "tests/scripts/_run-step3-gates.ps1",
@@ -71,7 +71,7 @@
         "-h",
         "/?"
       ],
-      "src": "src/FfmpegGui/CliParser.cs:134",
+      "src": "src/FfmpegGui/CliParser.cs:150",
       "domain": "ops",
       "tier": "blind",
       "carriers": [],
@@ -89,7 +89,7 @@
       "aliases": [
         "-v"
       ],
-      "src": "src/FfmpegGui/CliParser.cs:139",
+      "src": "src/FfmpegGui/CliParser.cs:155",
       "domain": "ops",
       "tier": "blind",
       "carriers": [],
@@ -105,7 +105,7 @@
         "--headless"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:145",
+      "src": "src/FfmpegGui/CliParser.cs:161",
       "domain": "ops",
       "tier": "E2E",
       "carriers": [
@@ -126,7 +126,7 @@
         "--gui"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:148",
+      "src": "src/FfmpegGui/CliParser.cs:164",
       "domain": "ui",
       "tier": "blind",
       "carriers": [],
@@ -143,7 +143,7 @@
         "--input"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:161",
+      "src": "src/FfmpegGui/CliParser.cs:177",
       "domain": "matrix",
       "tier": "E2E",
       "carriers": [
@@ -169,7 +169,7 @@
         "--output"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:174",
+      "src": "src/FfmpegGui/CliParser.cs:190",
       "domain": "matrix",
       "tier": "E2E",
       "carriers": [
@@ -190,7 +190,7 @@
         "--no-overwrite"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:187",
+      "src": "src/FfmpegGui/CliParser.cs:203",
       "domain": "ops",
       "tier": "E2E",
       "carriers": [
@@ -212,7 +212,7 @@
         "--overwrite"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:190",
+      "src": "src/FfmpegGui/CliParser.cs:206",
       "domain": "ops",
       "tier": "E2E",
       "carriers": [
@@ -238,7 +238,7 @@
         "--preserve-structure"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:193",
+      "src": "src/FfmpegGui/CliParser.cs:209",
       "domain": "matrix",
       "tier": "E2E",
       "carriers": [
@@ -260,7 +260,7 @@
         "--format"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:198",
+      "src": "src/FfmpegGui/CliParser.cs:214",
       "domain": "matrix",
       "tier": "E2E",
       "carriers": [
@@ -287,7 +287,7 @@
         "--encoder"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:221",
+      "src": "src/FfmpegGui/CliParser.cs:238",
       "domain": "matrix",
       "tier": "E2E",
       "carriers": [
@@ -313,7 +313,7 @@
         "--quality"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:234",
+      "src": "src/FfmpegGui/CliParser.cs:289",
       "domain": "matrix",
       "tier": "E2E",
       "carriers": [
@@ -336,7 +336,7 @@
         "--concurrency"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:246",
+      "src": "src/FfmpegGui/CliParser.cs:301",
       "domain": "threads",
       "tier": "E2E",
       "carriers": [
@@ -361,7 +361,7 @@
         "--auto-threads"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:256",
+      "src": "src/FfmpegGui/CliParser.cs:311",
       "domain": "threads",
       "tier": "E2E",
       "carriers": [
@@ -382,7 +382,7 @@
         "--strip-gps"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:265",
+      "src": "src/FfmpegGui/CliParser.cs:320",
       "domain": "metadata-privacy",
       "tier": "E2E",
       "carriers": [
@@ -403,7 +403,7 @@
         "--no-strip-gps"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:269",
+      "src": "src/FfmpegGui/CliParser.cs:324",
       "domain": "metadata-privacy",
       "tier": "E2E",
       "carriers": [
@@ -425,7 +425,7 @@
         "--strip-time"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:272",
+      "src": "src/FfmpegGui/CliParser.cs:327",
       "domain": "metadata-privacy",
       "tier": "E2E",
       "carriers": [
@@ -448,7 +448,7 @@
         "--strip-camera"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:276",
+      "src": "src/FfmpegGui/CliParser.cs:331",
       "domain": "metadata-privacy",
       "tier": "E2E",
       "carriers": [
@@ -470,7 +470,7 @@
         "--strip-all-exif"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:280",
+      "src": "src/FfmpegGui/CliParser.cs:335",
       "domain": "metadata-privacy",
       "tier": "E2E",
       "carriers": [
@@ -492,7 +492,7 @@
         "--strip-xmp"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:284",
+      "src": "src/FfmpegGui/CliParser.cs:339",
       "domain": "metadata-privacy",
       "tier": "E2E",
       "carriers": [
@@ -513,7 +513,7 @@
         "--strip-metadata"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:288",
+      "src": "src/FfmpegGui/CliParser.cs:343",
       "domain": "metadata-privacy",
       "tier": "E2E",
       "carriers": [
@@ -534,7 +534,7 @@
         "--preserve-metadata"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:292",
+      "src": "src/FfmpegGui/CliParser.cs:347",
       "domain": "metadata-privacy",
       "tier": "E2E",
       "carriers": [
@@ -559,7 +559,7 @@
         "--settings"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:304",
+      "src": "src/FfmpegGui/CliParser.cs:359",
       "domain": "tooldetect",
       "tier": "E2E",
       "carriers": [
@@ -580,7 +580,7 @@
         "--log-file"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:311",
+      "src": "src/FfmpegGui/CliParser.cs:366",
       "domain": "ops",
       "tier": "E2E",
       "carriers": [
@@ -602,7 +602,7 @@
         "--log-level"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:318",
+      "src": "src/FfmpegGui/CliParser.cs:373",
       "domain": "ops",
       "tier": "E2E",
       "carriers": [
@@ -623,7 +623,7 @@
         "--log-format"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:326",
+      "src": "src/FfmpegGui/CliParser.cs:381",
       "domain": "ops",
       "tier": "E2E",
       "carriers": [
@@ -650,7 +650,7 @@
         "--compose-gainmap"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:335",
+      "src": "src/FfmpegGui/CliParser.cs:390",
       "domain": "gainmap",
       "tier": "E2E",
       "carriers": [
@@ -675,7 +675,7 @@
         "--gainmap-peak"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:338",
+      "src": "src/FfmpegGui/CliParser.cs:393",
       "domain": "gainmap",
       "tier": "E2E",
       "carriers": [
@@ -696,7 +696,7 @@
         "--gainmap-multichannel"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:347",
+      "src": "src/FfmpegGui/CliParser.cs:402",
       "domain": "gainmap",
       "tier": "E2E",
       "carriers": [
@@ -717,7 +717,7 @@
         "--gainmap-encoder"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:354",
+      "src": "src/FfmpegGui/CliParser.cs:409",
       "domain": "gainmap",
       "tier": "E2E",
       "carriers": [
@@ -742,7 +742,7 @@
         "--gainmap-metadata"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:365",
+      "src": "src/FfmpegGui/CliParser.cs:420",
       "domain": "gainmap",
       "tier": "E2E",
       "carriers": [
@@ -767,7 +767,7 @@
         "--dry-run"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:380",
+      "src": "src/FfmpegGui/CliParser.cs:435",
       "domain": "ops",
       "tier": "E2E",
       "carriers": [
@@ -788,7 +788,7 @@
         "--preset"
       ],
       "aliases": [],
-      "src": "src/FfmpegGui/CliParser.cs:385",
+      "src": "src/FfmpegGui/CliParser.cs:440",
       "domain": "ops",
       "tier": "E2E",
       "carriers": [
@@ -1507,6 +1507,113 @@
       "src": "tests/projects/ServiceProbe/Parts/00_Head.cs:1",
       "blindReason": "7 个手动诊断 mode（ipc-server/ipc-client/ipc-raw-client/ipc-submit/piperaw-server/piperaw-client/tonemap）：驻留端往返用例进门禁会挂死整条门禁 ⇒ 官方登记手动工具（coverage probe $modeExempt 7 行 = 账目守恒豁免，⑨-b 绿；docs/TESTING.md:1115 明文保留）——非覆盖缺口，是可见的手动域",
       "plannedBatch": 5
+    },
+    {
+      "id": "cli.jpeg-encoder",
+      "kind": "option",
+      "surface": "named",
+      "names": [
+        "--jpeg-encoder"
+      ],
+      "aliases": [],
+      "src": "src/FfmpegGui/CliParser.cs:252",
+      "domain": "color",
+      "tier": "E2E",
+      "carriers": [
+        {
+          "gate": "verify-jpeg-entropy.ps1",
+          "kind": "cli"
+        }
+      ],
+      "evidence": [
+        "tests/scripts/verify-jpeg-entropy.ps1:1"
+      ]
+    },
+    {
+      "id": "cli.jpeg-icc",
+      "kind": "option",
+      "surface": "named",
+      "names": [
+        "--jpeg-icc",
+        "--no-jpeg-icc"
+      ],
+      "aliases": [],
+      "src": "src/FfmpegGui/CliParser.cs:269",
+      "domain": "color",
+      "tier": "E2E",
+      "carriers": [
+        {
+          "gate": "verify-jpeg-entropy.ps1",
+          "kind": "cli"
+        }
+      ],
+      "evidence": [
+        "tests/scripts/verify-jpeg-entropy.ps1:1"
+      ]
+    },
+    {
+      "id": "cli.jpeg-entropy-level",
+      "kind": "option",
+      "surface": "named",
+      "names": [
+        "--jpeg-entropy-level"
+      ],
+      "aliases": [],
+      "src": "src/FfmpegGui/CliParser.cs:449",
+      "domain": "color",
+      "tier": "E2E",
+      "carriers": [
+        {
+          "gate": "verify-jpeg-entropy.ps1",
+          "kind": "cli"
+        }
+      ],
+      "evidence": [
+        "tests/scripts/verify-jpeg-entropy.ps1:1"
+      ]
+    },
+    {
+      "id": "cli.jpeg-entropy-gainmap",
+      "kind": "option",
+      "surface": "named",
+      "names": [
+        "--jpeg-entropy-gainmap",
+        "--no-jpeg-entropy-gainmap"
+      ],
+      "aliases": [],
+      "src": "src/FfmpegGui/CliParser.cs:466",
+      "domain": "gainmap",
+      "tier": "E2E",
+      "carriers": [
+        {
+          "gate": "verify-jpeg-entropy.ps1",
+          "kind": "cli"
+        }
+      ],
+      "evidence": [
+        "tests/scripts/verify-jpeg-entropy.ps1:1"
+      ]
+    },
+    {
+      "id": "cli.jpeg-entropy-gainmap-metadata",
+      "kind": "option",
+      "surface": "named",
+      "names": [
+        "--jpeg-entropy-gainmap-metadata"
+      ],
+      "aliases": [],
+      "src": "src/FfmpegGui/CliParser.cs:474",
+      "domain": "gainmap",
+      "tier": "E2E",
+      "carriers": [
+        {
+          "gate": "verify-jpeg-entropy.ps1",
+          "kind": "cli"
+        }
+      ],
+      "evidence": [
+        "tests/scripts/verify-jpeg-entropy.ps1:1"
+      ]
     }
   ]
 }

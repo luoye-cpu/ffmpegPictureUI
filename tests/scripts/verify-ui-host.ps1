@@ -107,14 +107,16 @@ CK $true "PLAN dir exists"
 #   2026-11-24（色彩矩阵 GUI 收口）= **520**（首轮 +11：N11 rgb联动5 + N12预设/GUI→CLI3 + N13重置提示3；
 #   R5/R6 复核再 +4：N11f/g/h NVENC/QSV/AMF候选3 + N12d NVENC 12-bit预设1；ui-core 92→**107**；
 #   改单体后重跑 _gen-ui-split.ps1，union/locks 同批抬表。）
+#   2026-12-08（GainMap 熵编码开关）= **524**：ui-core C23 增 4 条（开关显隐、承载下拉、hdrgm 提示、关闭回收），
+#   ui-core 107→**111**，合计 520→**524**；union/locks 同批抬表。
 $arms = @(
-    @{ Name = 'ui-core';  Exe = Join-Path $repoRoot 'tests/projects/ui-core/bin/Release/net11.0/win-x64/Tests.UiCore.exe';  Expected = 107  },
+    @{ Name = 'ui-core';  Exe = Join-Path $repoRoot 'tests/projects/ui-core/bin/Release/net11.0/win-x64/Tests.UiCore.exe';  Expected = 111  },
     @{ Name = 'ui-mode';  Exe = Join-Path $repoRoot 'tests/projects/ui-mode/bin/Release/net11.0/win-x64/Tests.UiMode.exe';  Expected = 66  },
     @{ Name = 'ui-color'; Exe = Join-Path $repoRoot 'tests/projects/ui-color/bin/Release/net11.0/win-x64/Tests.UiColor.exe'; Expected = 103 },
     @{ Name = 'ui-sweep'; Exe = Join-Path $repoRoot 'tests/projects/ui-sweep/bin/Release/net11.0/win-x64/Tests.UiSweep.exe'; Expected = 169 },
     @{ Name = 'ui-cli';   Exe = Join-Path $repoRoot 'tests/projects/ui-cli/bin/Release/net11.0/win-x64/Tests.UiCli.exe';     Expected = 75  }
 )
-$aggExpected = 520
+$aggExpected = 524
 foreach ($arm in $arms) {
     if (-not (Test-Path $arm.Exe)) {
         Write-Output "  FAIL host exe exists ($($arm.Name)): $($arm.Exe)"

@@ -1246,7 +1246,8 @@ public static class GainMapDecoder
         public Img? GetSecondaryImage()
         {
             if (Images.Count == 0) return null;
-            if (IsoImageIndex >= 0 && IsoImageIndex < Images.Count) return Images[IsoImageIndex];
+            // ISO 21496-1 允许写在主图；此时 IsoImageIndex=0 不能把主图当副图返回。
+            if (IsoImageIndex > 0 && IsoImageIndex < Images.Count) return Images[IsoImageIndex];
             if (MpfEntries.Count >= 2 && MpfBaseOffset >= 0)
             {
                 for (int i = 1; i < MpfEntries.Count; i++)

@@ -45,9 +45,9 @@
 
 ## 2. 门禁登记：清单本体就是运行器
 
-`tests/scripts/_run-step3-gates.ps1` 是清单，不是索引外部文件。**当前 104 条**
-（`$scriptList` 104 个唯一项、`$expectedScriptCount = 104`；2026-11-13 复核：104 个文件全在，
-磁盘上 78 个 `verify-*.ps1` 全部在册）。加/删/改名一条门禁必须**同批**改齐四处：
+`tests/scripts/_run-step3-gates.ps1` 是清单，不是索引外部文件。**当前 107 条**
+（`$scriptList` 107 个唯一项、`$expectedScriptCount = 107`；2026-12-08 复核：107 个文件全在，
+磁盘上 81 个 `verify-*.ps1`）。加/删/改名一条门禁必须**同批**改齐四处：
 
 1. `$scriptList` 数组；
 2. `$expectedScriptCount` 常量（同文件）；
@@ -60,7 +60,7 @@
 ## 3. 测试层硬规矩
 
 - **⑥ 不许跑全量（2026-11-13 立规；运行器层面拒跑）**：`_run-step3-gates.ps1` **没有选择器就直接 `exit 2`**，连锁都不拿。
-  理由不是“省时间”：全量 104 条本机 ≈ **2 h**，读数不可归因、会掩盖局部回归（改 A 因 B 早已红而 rc=1，
+  理由不是“省时间”：全量 107 条本机 ≈ **2 h**，读数不可归因、会掩盖局部回归（改 A 因 B 早已红而 rc=1，
   “这次改动有没有引入回归”无从判断）。修一个 bug 的验证只需 1~3 条针对性门禁（秒级~数分钟）。
   `-FullBaseline` 是唯一全量入口，**只允许在用户明确要求时使用**；Agent 不得自行决定。
   该闸由形态自检 **第 ⑳ 针**盯着（标记 / 开关 / 条件片段 / 选择器变量四形），删掉或放宽即红。
@@ -94,7 +94,7 @@ pwsh -NoProfile -File tests/scripts/_run-step3-gates.ps1 -Domain ui
 pwsh -NoProfile -File tests/scripts/_run-step3-gates.ps1 -Scripts verify-ui-host.ps1,verify-package-gui-starts.ps1
 ```
 
-- **无选择器 = `exit 2` 拒跑**；`-FullBaseline` 只在用户明确要求时用（104 条 ≈ 2 h）。
+- **无选择器 = `exit 2` 拒跑**；`-FullBaseline` 只在用户明确要求时用（107 条 ≈ 2 h）。
 - 宣布“全绿”必须绑定被测产物：exe/DLL 指纹前 16 与当轮日志同段。**比对用 `FfmpegGui.dll` / `ServiceProbe.dll`**——
   `*.exe` 是 apphost（IL 在 dll 里），两棵树编出来的 `.exe` 哈希相同，拿它判定会误以为“跑的还是同一份”。
 - 起轮之后不许再动 `src/` 与运行器；计时类红要用旧二进制做对照臂（worktree 仓外，先申请）。
@@ -133,15 +133,27 @@ pwsh -NoProfile -File tests/scripts/_run-step3-gates.ps1 -Scripts verify-ui-host
 
 ## 7. 现行口径与未了结
 
-**测试/门禁现值（2026-11-13 复核）**：门禁 **104** 条，13 个测试工程，模块账本 **67** 条。
-UI 三把尺：`verify-ui-host` 五件 **84+59+89+169+72 = 473**；`verify-ui-param-matrix` J **126**；
-`verify-ui-split-union` **473**（与 `_module-registry.json locks` 同源）。宿主 TEMP 站点 **18 文件 / 40 站点**。
+**测试/门禁现值（2026-12-08 复核）**：门禁 **107** 条，13 个测试工程，模块账本 **72** 条。
+UI 三把尺：`verify-ui-host` 五件 **111+66+103+169+75 = 524**；`verify-ui-param-matrix` J **126**；
+`verify-ui-split-union` **524**（与 `_module-registry.json locks` 同源）。宿主 TEMP 站点 **18 文件 / 40 站点**。
 
 **产品口径（会直接影响判据，别按旧账读）**：
 
 - **pngopt 默认档 = `max`**（`FfmpegOptions.cs`、GUI 组合框 `SelectedIndex=2`、`QueueProcessor` 直传；CLI 不传参也落 max）。
   `verify-color-wiring` 的 q60/q100 体积对比必须显式 `--png-optimizer off`，否则两档被无损重压成同体积。
   旧预设回放不能把档位带回 `off`（`FfmpegOptions.cs` 仅 `!= null` 覆盖 ⇒ null 不覆盖、停在 max）。
+- **JPEG 仅熵编码两档**（`JpegEncoderChoice.EntropyOnly`，CLI `--jpeg-entropy-level`）：
+  `basic` = jpegtran Huffman + EXIF IFD1 缩略图清理 + 标准 ICC 归一；`aggressive` = 在 basic 上再清理逐字节重复 APP/COM、
+  EOI 后尾随数据、头段 Marker Fill Bytes。ICC 只做标准替换，不重排 ICC 内部。
+  `verify-jpeg-entropy` 现值 **157 PASS / 0 FAIL**；旧预设 `JpegEntropyLevel=null` 回放为 Basic。
+- **JPEG 熵编码 GainMap 开关**（`--jpeg-entropy-gainmap` / `--no-jpeg-entropy-gainmap`，默认关）：
+  关闭时 GainMap/MPF 仍 fail-closed 拒绝（零产物）；打开后按 `--jpeg-entropy-gainmap-metadata iso|xmp|both`
+  把“主图 + MPF 增益图”拆开各自 `jpegtran -copy all -optimize`，重建 MPF 偏移/长度，逐通道写 ISO 21496-1 APP2
+  或 hdrgm XMP（`both` 双写）。DCT/量化表/采样/尺寸/像素不变；主图与增益图各自做基础/激进档结构清理。
+  仅支持恰好 2 张图的 GainMap 容器；无效/伪 GainMap 即使开关打开也 fail-closed 零产物。
+  覆盖 XMP-only / ISO-only / XMP 缺 Channels / ISO 在主图 / backward-direction flags；生成次图 XMP 使用规范
+  `hdrgm:BaseRenditionIsHDR` 大小写，ISO flags bit2 原样保留。
+  GUI 只有 JPEG + 仅熵编码档才显示开关与承载下拉，默认 `iso`。
 - **色彩范围**：WebP 出口恒 `tv`（显式 `--color-range pc` 也压成 tv 并出声；容器写不进范围标记）。
   JPEG auto 档压回 `pc`（`yuvj` 满量程 = JPEG 事实标准）；显式 `--color-range tv` 才走 `limited + -strict unofficial`，
   且 `EmitWarn` 点名 libjpeg/WIC 会发灰。AVIF 静态出口**写不进 ICC**（`PlanPolicy.ExitWritesIcc=false`）：

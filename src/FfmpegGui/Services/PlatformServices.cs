@@ -36,11 +36,13 @@ public static class PlatformServices
     public static string Avifenc   => ToolName("avifenc");
     public static string DngToolName => OperatingSystem.IsWindows() ? "dngtool.exe" : "dngtool";
     public static string OxipngName => OperatingSystem.IsWindows() ? "oxipng.exe" : "oxipng";
+    public static string JpegtranName => OperatingSystem.IsWindows() ? "jpegtran.exe" : "jpegtran";
 
     // ── 目录搜索模式（用于 Directory.EnumerateFiles）──
     public static string CjxlSearchWildcard    => OperatingSystem.IsWindows() ? "*cjxl*.exe"   : "*cjxl*";
     public static string DjxlSearchWildcard    => OperatingSystem.IsWindows() ? "*djxl*.exe"   : "*djxl*";
     public static string CjpegliSearchWildcard => OperatingSystem.IsWindows() ? "*cjpegli*.exe" : "*cjpegli*";
+    public static string JpegtranSearchWildcard => OperatingSystem.IsWindows() ? "*jpegtran*.exe" : "*jpegtran*";
 
     // ── 共享库搜索模式 ──
     public static string[] SharedLibSearchPatterns => OperatingSystem.IsWindows()
@@ -413,6 +415,7 @@ public static class PlatformServices
         [Avifenc]  = new[] { "artifacts" },
         [DngToolName] = new[] { "artifacts" },
         [OxipngName] = new[] { "artifacts" },
+        [JpegtranName] = new[] { "artifacts" },
     };
 
     /// <summary>

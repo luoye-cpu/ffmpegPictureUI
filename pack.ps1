@@ -220,6 +220,16 @@ if ($mode -eq "full") {
     Copy-Item -LiteralPath $srcOxipng -Destination $appOxipng -Force
     Write-Host "   ✅ 已随附 oxipng.exe ($([math]::Round((Get-Item $appOxipng).Length/1KB,0)) KB) → PLAN\artifacts\" -ForegroundColor Green
 
+    # JPEG “仅熵编码优化”需要 jpegtran（libjpeg-turbo，IJG 许可）；app 档同样随附，
+    # 否则该选项在最小包里会被 JpegEntropyService 判为不可用。
+    $appJpegtran = Join-Path $appPlanDir 'jpegtran.exe'
+    $srcJpegtran = Join-Path $PlanSource 'artifacts\jpegtran.exe'
+    if (-not (Test-Path -LiteralPath $srcJpegtran)) {
+        throw "[$mode] 缺少 jpegtran 源文件: $srcJpegtran —— 熵编码优化功能需要它。请先准备 PLAN 组件包。"
+    }
+    Copy-Item -LiteralPath $srcJpegtran -Destination $appJpegtran -Force
+    Write-Host "   ✅ 已随附 jpegtran.exe ($([math]::Round((Get-Item $appJpegtran).Length/1KB,0)) KB) → PLAN\artifacts\" -ForegroundColor Green
+
     Write-Host "`n[3/4] 跳过 (app 档不生成使用说明，见 PACKAGING_SPEC.md)" -ForegroundColor Yellow
 }
 
@@ -261,11 +271,11 @@ if ($mode -eq "full") {
                    "PLAN\jxl\bin\jxlinfo.exe", "PLAN\exiftool\exiftool.exe",
                    "PLAN\artifacts\JxrEncApp.exe", "PLAN\artifacts\JxrDecApp.exe",
                    "PLAN\artifacts\avifenc.exe", "PLAN\artifacts\dngtool.exe",
-                   "PLAN\artifacts\oxipng.exe")
+                   "PLAN\artifacts\oxipng.exe", "PLAN\artifacts\jpegtran.exe")
         $needDirs += @("PLAN\exiftool", "PLAN\artifacts", "PLAN\ffmpeg-full", "PLAN\jxl")
     } else {
-        # app 档：仅随附 oxipng（BUILD-04）；其余外部工具走 PATH / 用户设置，不在包内。
-        $need += @("PLAN\artifacts\oxipng.exe")
+        # app 档：仅随附 oxipng + jpegtran（BUILD-04）；其余外部工具走 PATH / 用户设置，不在包内。
+        $need += @("PLAN\artifacts\oxipng.exe", "PLAN\artifacts\jpegtran.exe")
         $needDirs += @("PLAN\artifacts")
     }
     $miss = @()
@@ -273,10 +283,10 @@ if ($mode -eq "full") {
     foreach ($d in $needDirs)  { if (-not (Test-Path (Join-Path $OutputDir $d))) { $miss += "$d\" } }
     $gotFiles = @(Get-ChildItem $OutputDir -Recurse -File -EA SilentlyContinue).Count
     # PLAN 组件包共 ~568 个文件；含 PLAN 的完整包总文件数应 ≥ 560（robocopy 排除了 .lib/.pc/.cmake）
-    # 2026-11-17 实测：app 档合法载荷就是 19 个文件
-    #   （FfmpegGui.exe + 3 个 native dll + 3 份法律文件 + 9 份 licenses + oxipng + 2 份 locale）。
-    #   原阈值 20 会把合法包误判为红；下限改为 19，少任一项仍会掉到 18 并被拦下。
-    $minFiles = $(if ($mode -eq "full") { 560 } else { 19 })
+    # 2026-12-08 实测：app 档合法载荷就是 21 个文件
+    #   （FfmpegGui.exe + 3 个 native dll + 3 份根法律文件 + 10 份 licenses + oxipng + jpegtran + 2 份 locale）。
+    #   原阈值 19 会把合法包误判为红；下限改为 21，少任一项仍会掉到 20 并被拦下。
+    $minFiles = $(if ($mode -eq "full") { 560 } else { 21 })
     if ($miss.Count -gt 0 -or $gotFiles -lt $minFiles) {
         throw "[$mode] 完整性闸未过：缺 $(if ($miss.Count) { ($miss -join ', ') } else { '(无缺项)' })；文件数 $gotFiles（要求 ≥ $minFiles）⇒ 拒绝压缩出包"
     }

@@ -62,7 +62,23 @@ namespace FfmpegGui
         /// </summary>
         private StackPanel? DngOptionsPanel;
         private StackPanel? StillOptionsPanel;
+        /// <summary>线程 + 生成指令；熵编码极简面板整体隐藏。</summary>
+        private StackPanel? ThreadCommandPanel;
+        /// <summary>预设/转换模式/输出格式；熵编码极简面板整体隐藏。</summary>
+        private StackPanel? JpegEntropyHiddenPanel;
         private ComboBox? EncoderCombo;
+        /// <summary>JPEG 专属编码器下拉（与全局 EncoderCombo 分开；含“仅熵编码优化”）。</summary>
+        private StackPanel? JpegEncoderPanel;
+        private ComboBox? JpegEncoderCombo;
+        private TextBlock? JpegEntropyModeHint;
+        private TextBlock? JpegEntropyLevelLabel;
+        private ComboBox? JpegEntropyLevelCombo;
+        private CheckBox? JpegEntropyIccCheck;
+        private CheckBox? JpegEntropyGainMapCheck;
+        private TextBlock? JpegEntropyGainMapMetadataLabel;
+        private ComboBox? JpegEntropyGainMapMetadataCombo;
+        private TextBlock? JpegEntropyGainMapHint;
+        private TextBlock? JpegEntropySourceText;
         private Slider? QualitySlider;
         private TextBox? QualityBox;
         private TextBlock? QualityValue;
@@ -425,7 +441,20 @@ namespace FfmpegGui
             RawPanel = this.FindControl<StackPanel>("RawPanel");
             DngOptionsPanel = this.FindControl<StackPanel>("DngOptionsPanel");
             StillOptionsPanel = this.FindControl<StackPanel>("StillOptionsPanel");
+            ThreadCommandPanel = this.FindControl<StackPanel>("ThreadCommandPanel");
+            JpegEntropyHiddenPanel = this.FindControl<StackPanel>("JpegEntropyHiddenPanel");
             EncoderCombo = this.FindControl<ComboBox>("EncoderCombo");
+            JpegEncoderPanel = this.FindControl<StackPanel>("JpegEncoderPanel");
+            JpegEncoderCombo = this.FindControl<ComboBox>("JpegEncoderCombo");
+            JpegEntropyModeHint = this.FindControl<TextBlock>("JpegEntropyModeHint");
+            JpegEntropyLevelLabel = this.FindControl<TextBlock>("JpegEntropyLevelLabel");
+            JpegEntropyLevelCombo = this.FindControl<ComboBox>("JpegEntropyLevelCombo");
+            JpegEntropyIccCheck = this.FindControl<CheckBox>("JpegEntropyIccCheck");
+            JpegEntropyGainMapCheck = this.FindControl<CheckBox>("JpegEntropyGainMapCheck");
+            JpegEntropyGainMapMetadataLabel = this.FindControl<TextBlock>("JpegEntropyGainMapMetadataLabel");
+            JpegEntropyGainMapMetadataCombo = this.FindControl<ComboBox>("JpegEntropyGainMapMetadataCombo");
+            JpegEntropyGainMapHint = this.FindControl<TextBlock>("JpegEntropyGainMapHint");
+            JpegEntropySourceText = this.FindControl<TextBlock>("JpegEntropySourceText");
             QualitySlider = this.FindControl<Slider>("QualitySlider");
             QualityBox = this.FindControl<TextBox>("QualityBox");
             QualityValue = this.FindControl<TextBlock>("QualityValue");
@@ -717,6 +746,27 @@ namespace FfmpegGui
                 RegenerateCommand();
             };
             if (EncoderCombo != null) EncoderCombo.SelectionChanged += (_, _) => EncoderSelectionChanged();
+            if (JpegEncoderCombo != null) JpegEncoderCombo.SelectionChanged += (_, _) => JpegEncoderSelectionChanged();
+            if (JpegEntropyLevelCombo != null) JpegEntropyLevelCombo.SelectionChanged += (_, _) => UpdateJpegEntropyLevelHint();
+            if (JpegEntropyIccCheck != null) JpegEntropyIccCheck.IsCheckedChanged += (_, _) => RegenerateCommand();
+            if (JpegEntropyGainMapCheck != null)
+                JpegEntropyGainMapCheck.IsCheckedChanged += (_, _) =>
+                {
+                    var on = JpegEntropyGainMapCheck?.IsChecked == true;
+                    if (JpegEntropyGainMapMetadataLabel != null)
+                        JpegEntropyGainMapMetadataLabel.IsVisible = on;
+                    if (JpegEntropyGainMapMetadataCombo != null)
+                        JpegEntropyGainMapMetadataCombo.IsVisible = on;
+                    UpdateJpegEntropyLevelHint();
+                    UpdateJpegEntropySourceText();
+                    RegenerateCommand();
+                };
+            if (JpegEntropyGainMapMetadataCombo != null)
+                JpegEntropyGainMapMetadataCombo.SelectionChanged += (_, _) =>
+                {
+                    UpdateJpegEntropyLevelHint();
+                    RegenerateCommand();
+                };
             if (ThreadsBox != null) ThreadsBox.ValueChanged += (_, _) => RegenerateCommand();
             // 动图参数
             if (AnimationFpsBox != null) AnimationFpsBox.TextChanged += (_, _) => RegenerateCommand();
@@ -1835,6 +1885,16 @@ namespace FfmpegGui
 
             var outputPath = GetOutputPath(_inputPath, fmt);
 
+            // “仅熵编码优化”不是 ffmpeg 命令行：预览直接显示 jpegtran 调用，避免错误地展示重编码参数。
+            if (IsJpegEntropyOnlyActive())
+            {
+                UpdateJpegEntropySourceText();
+                if (CommandText != null)
+                    CommandText.Text = JpegEntropyService.BuildPreviewCommand(_inputPath, outputPath,
+                        GetJpegEntropyGainMap(), GetJpegEntropyGainMapMetadata());
+                return;
+            }
+
             // ── 根据编码器后端生成不同命令 ──
             if (backend == EncoderBackend.Cjpegli)
             {
@@ -2396,7 +2456,7 @@ namespace FfmpegGui
             //   原实现逐个 IsEnabled=false 导致 RAW 面板下方残留灰色质量条/无损/高级选项,
             //   用户要求 RAW 面板为独立全新面板而非静态面板上禁用内容
             if (StillOptionsPanel != null)
-                StillOptionsPanel.IsVisible = !isRaw;
+                StillOptionsPanel.IsVisible = !isRaw && !(IsJpegFormat() && GetJpegEncoderChoice() == Models.JpegEncoderChoice.EntropyOnly);
 
             // 更新 FormatCombo 选项列表
             // ⚠ CS8602（2026-09-20）：FormatCombo 来自 FindControl，静态分析认为可能为 null
@@ -2462,6 +2522,132 @@ namespace FfmpegGui
             // A user choice made while a preset encoder lookup is pending wins over that stale replay.
             if (!_applyingPresetFormat) _pendingEncoderPreset = null;
             RefreshEncoderDependentOptions();
+        }
+
+        private const string JpegEntropyLabel = "仅熵编码优化（无损，jpegtran）";
+        private bool _refreshingJpegEncoderList;
+
+        private bool IsJpegFormat()
+            => NormalizeFormat(FormatCombo?.SelectedItem as string) is "jpg" or "jpeg";
+
+        private Models.JpegEncoderChoice GetJpegEncoderChoice()
+        {
+            if (!IsJpegFormat()) return Models.JpegEncoderChoice.Ffmpeg;
+            if (string.Equals(JpegEncoderCombo?.SelectedItem as string, JpegEntropyLabel, StringComparison.Ordinal))
+                return Models.JpegEncoderChoice.EntropyOnly;
+            return GetCurrentEncoderBackend() == EncoderBackend.Cjpegli
+                ? Models.JpegEncoderChoice.Cjpegli
+                : Models.JpegEncoderChoice.Ffmpeg;
+        }
+
+        private bool IsJpegEntropyOnlyActive()
+            => IsJpegFormat() && GetJpegEncoderChoice() == Models.JpegEncoderChoice.EntropyOnly;
+
+        private Models.JpegEntropyLevel GetJpegEntropyLevel()
+            => JpegEntropyLevelCombo?.SelectedIndex == 1
+                ? Models.JpegEntropyLevel.Aggressive
+                : Models.JpegEntropyLevel.Basic;
+
+        private void UpdateJpegEntropyLevelHint()
+        {
+            if (JpegEntropyModeHint == null) return;
+            var aggressive = GetJpegEntropyLevel() == Models.JpegEntropyLevel.Aggressive;
+            var hint = aggressive
+                ? "激进档：在基础档上再清理重复 APP/COM、EOI 尾随数据与 Marker Fill Bytes；ICC 只做标准替换，不重排 ICC 内部。"
+                : "基础档：Huffman 优化 + EXIF 缩略图清理 + 标准 ICC 归一；DCT 系数、量化表、采样、尺寸和像素不变。";
+            JpegEntropyModeHint.Text = hint;
+            if (JpegEntropyGainMapHint != null)
+            {
+                if (JpegEntropyGainMapCheck?.IsChecked == true)
+                {
+                    var carrier = GetJpegEntropyGainMapMetadata() switch
+                    {
+                        "xmp" => "传统 XMP（hdrgm）",
+                        "both" => "ISO + XMP",
+                        _ => "标准 ISO 21496-1（APP2）"
+                    };
+                    JpegEntropyGainMapHint.Text =
+                        $"GainMap：主图与增益图分别重写 Huffman；重建 MPF 偏移，元数据输出 {carrier}。";
+                }
+                else
+                {
+                    JpegEntropyGainMapHint.Text =
+                        "GainMap/MPF 关闭时保持 fail-closed 拒绝；打开后不重新编码主图或增益图像素。";
+                }
+            }
+        }
+
+        private bool GetJpegEntropyGainMap()
+            => JpegEntropyGainMapCheck?.IsChecked == true;
+
+        private string GetJpegEntropyGainMapMetadata()
+            => JpegEntropyGainMapMetadataCombo?.SelectedIndex switch
+            {
+                1 => "xmp",
+                2 => "both",
+                _ => "iso"
+            };
+
+        private void JpegEncoderSelectionChanged()
+        {
+            if (_refreshingJpegEncoderList) return;
+            var choice = GetJpegEncoderChoice();
+            if (choice != Models.JpegEncoderChoice.EntropyOnly)
+            {
+                // JPEG 下拉里的普通项与全局 EncoderCombo 是同一批显示串；同步过去，
+                // 后端/编码器名仍由既有 GetCurrentEncoderBackend/GetCurrentEncoderName 单一读取。
+                var item = JpegEncoderCombo?.SelectedItem as string;
+                if (item != null && EncoderCombo != null)
+                {
+                    var idx = EncoderCombo.Items?.IndexOf(item) ?? -1;
+                    if (idx >= 0 && EncoderCombo.SelectedIndex != idx)
+                        EncoderCombo.SelectedIndex = idx;
+                }
+            }
+            RefreshEncoderDependentOptions();
+        }
+
+        private void UpdateJpegEntropySourceText()
+        {
+            if (JpegEntropySourceText == null) return;
+            if (string.IsNullOrWhiteSpace(_inputPath) || !File.Exists(_inputPath))
+            {
+                JpegEntropySourceText.Text = "源：未选择输入文件";
+                return;
+            }
+            try
+            {
+                var info = JpegEntropyService.Inspect(_inputPath, GetJpegEntropyGainMap());
+                JpegEntropySourceText.Text = "源：" + info.ShortSummary
+                    + (info.Supported ? "" : "  ⚠ " + info.UnsupportedReason);
+            }
+            catch (Exception ex)
+            {
+                JpegEntropySourceText.Text = "源：读取失败 — " + ex.Message;
+            }
+        }
+
+        private void RefreshJpegEncoderList(IReadOnlyList<EncoderInfo> encoders)
+        {
+            if (JpegEncoderCombo == null) return;
+            var keep = JpegEncoderCombo.SelectedItem as string;
+            var global = EncoderCombo?.SelectedItem as string;
+            _refreshingJpegEncoderList = true;
+            try
+            {
+                JpegEncoderCombo.Items!.Clear();
+                foreach (var enc in encoders)
+                    JpegEncoderCombo.Items.Add(enc.ToString());
+                JpegEntropyService.Detect();
+                if (JpegEntropyService.IsAvailable)
+                    JpegEncoderCombo.Items.Add(JpegEntropyLabel);
+
+                var idx = keep != null ? JpegEncoderCombo.Items.IndexOf(keep) : -1;
+                if (idx < 0 && global != null) idx = JpegEncoderCombo.Items.IndexOf(global);
+                JpegEncoderCombo.SelectedIndex = idx >= 0 ? idx : (JpegEncoderCombo.Items.Count > 0 ? 0 : -1);
+                JpegEncoderCombo.IsEnabled = JpegEncoderCombo.Items.Count > 0;
+            }
+            finally { _refreshingJpegEncoderList = false; }
         }
 
         private void RefreshEncoderDependentOptions()
@@ -2536,6 +2722,7 @@ namespace FfmpegGui
             // Items.Clear / selection during refill can transiently look like a backend switch.
             // Re-run the dependent UI update once, after the final encoder selection, preserving
             // a still-compatible output-matrix selection rather than resetting it mid-refill.
+            RefreshJpegEncoderList(encoders);
             RefreshEncoderDependentOptions();
             if (_pendingEncoderPreset is { } pending && pending.Generation == generation)
             {
@@ -2576,6 +2763,7 @@ namespace FfmpegGui
                 if (exact >= 0) EncoderCombo.SelectedIndex = exact;
                 else if (fallback >= 0 && !keepBackendSelection) EncoderCombo.SelectedIndex = fallback;
             }
+            SyncJpegEncoderComboToPreset(preset);
             // Chroma and AVIF bit depth depend on the final concrete encoder. The earlier
             // preset writes may have missed values filtered out by the previous encoder.
             UpdateChromaBitDepthOptions();
@@ -2598,6 +2786,62 @@ namespace FfmpegGui
             // 色度会以预设值留在置灰下拉里 ⇒ 回放收尾显式再套用一次 rgb 锁（幂等）。
             ApplyRgbMatrixChromaLock();
             UpdateColorOptionResetHint(null, null, null);
+        }
+
+        private void SyncJpegEncoderComboToPreset(Models.PresetData preset)
+        {
+            if (JpegEntropyIccCheck != null && preset.JpegEntropyIccOptimize.HasValue)
+                JpegEntropyIccCheck.IsChecked = preset.JpegEntropyIccOptimize.Value;
+            if (JpegEntropyLevelCombo != null)
+            {
+                // 旧预设没有该键（null）⇒ 回到基础档，不能沿用上一个预设留下的激进档。
+                JpegEntropyLevelCombo.SelectedIndex =
+                    string.Equals(preset.JpegEntropyLevel, nameof(Models.JpegEntropyLevel.Aggressive),
+                        StringComparison.OrdinalIgnoreCase)
+                        ? 1
+                        : 0;
+            }
+            if (JpegEntropyGainMapCheck != null)
+                JpegEntropyGainMapCheck.IsChecked = preset.JpegEntropyGainMap ?? false;
+            if (JpegEntropyGainMapMetadataCombo != null)
+            {
+                var mode = (preset.JpegEntropyGainMapMetadata ?? GainMapEncoder.GainMapMetadataDefault)
+                    .Trim().ToLowerInvariant();
+                JpegEntropyGainMapMetadataCombo.SelectedIndex = mode switch
+                {
+                    "xmp" => 1,
+                    "both" => 2,
+                    _ => 0
+                };
+            }
+            if (JpegEncoderCombo == null || JpegEncoderCombo.Items.Count == 0) return;
+            var want = preset.JpegEncoder;
+            if (string.Equals(want, nameof(Models.JpegEncoderChoice.EntropyOnly), StringComparison.OrdinalIgnoreCase))
+            {
+                var idx = JpegEncoderCombo.Items.IndexOf(JpegEntropyLabel);
+                if (idx >= 0) JpegEncoderCombo.SelectedIndex = idx;
+                return;
+            }
+
+            var global = EncoderCombo?.SelectedItem as string;
+            if (string.Equals(want, nameof(Models.JpegEncoderChoice.Cjpegli), StringComparison.OrdinalIgnoreCase))
+            {
+                for (var i = 0; i < JpegEncoderCombo.Items.Count; i++)
+                {
+                    if (JpegEncoderCombo.Items[i] is string label &&
+                        EncoderInfo.ParseBackend(label) == EncoderBackend.Cjpegli)
+                    {
+                        JpegEncoderCombo.SelectedIndex = i;
+                        return;
+                    }
+                }
+            }
+
+            if (global != null)
+            {
+                var idx = JpegEncoderCombo.Items.IndexOf(global);
+                if (idx >= 0) JpegEncoderCombo.SelectedIndex = idx;
+            }
         }
 
         /// <summary>
@@ -3163,6 +3407,49 @@ namespace FfmpegGui
             // 避免本函数内的多个 case 各写一份 jpg/jpeg 列表（第二份真值）。
             UpdateGainMapPanelVisibility();
 
+            // ── JPEG 专属编码器下拉与“仅熵编码优化”极简面板 ─────────────────────
+            // 普通 JPEG：显示独立 JPEG 下拉，隐藏全局 EncoderCombo（两者是同一批后端项，JPEG 下拉是唯一入口）。
+            // 熵编码：StillOptionsPanel 整体收起，只留 JPEG 下拉 + 模式说明 + 源信息 + 输出/队列/日志/预览。
+            var jpegFmt = fmt is "jpg" or "jpeg";
+            var isRawMode = ConversionModeCombo?.SelectedIndex == 2;
+            var entropyOnly = jpegFmt && GetJpegEncoderChoice() == Models.JpegEncoderChoice.EntropyOnly;
+            if (JpegEncoderPanel != null)
+                JpegEncoderPanel.IsVisible = jpegFmt && !isRawMode;
+            if (EncoderCombo != null)
+                EncoderCombo.IsVisible = !jpegFmt;
+            if (StillOptionsPanel != null)
+                StillOptionsPanel.IsVisible = !isRawMode && !entropyOnly;
+            if (ThreadCommandPanel != null)
+                ThreadCommandPanel.IsVisible = !entropyOnly;
+            if (JpegEntropyHiddenPanel != null)
+                JpegEntropyHiddenPanel.IsVisible = !entropyOnly;
+            if (JpegGainMapCheck != null)
+                JpegGainMapCheck.IsVisible = !entropyOnly && GainMapEncoder.FormatCarriesGainMap(fmt);
+            if (JpegEntropyModeHint != null)
+                JpegEntropyModeHint.IsVisible = entropyOnly;
+            if (JpegEntropyLevelLabel != null)
+                JpegEntropyLevelLabel.IsVisible = entropyOnly;
+            if (JpegEntropyLevelCombo != null)
+                JpegEntropyLevelCombo.IsVisible = entropyOnly;
+            if (entropyOnly) UpdateJpegEntropyLevelHint();
+            if (JpegEntropyIccCheck != null)
+                JpegEntropyIccCheck.IsVisible = entropyOnly;
+            if (JpegEntropyGainMapCheck != null)
+                JpegEntropyGainMapCheck.IsVisible = entropyOnly;
+            var gainMapEntropy = entropyOnly && GetJpegEntropyGainMap();
+            if (JpegEntropyGainMapMetadataLabel != null)
+                JpegEntropyGainMapMetadataLabel.IsVisible = gainMapEntropy;
+            if (JpegEntropyGainMapMetadataCombo != null)
+                JpegEntropyGainMapMetadataCombo.IsVisible = gainMapEntropy;
+            if (JpegEntropyGainMapHint != null)
+                JpegEntropyGainMapHint.IsVisible = entropyOnly;
+            if (entropyOnly) UpdateJpegEntropyLevelHint();
+            if (JpegEntropySourceText != null)
+            {
+                JpegEntropySourceText.IsVisible = entropyOnly;
+                if (entropyOnly) UpdateJpegEntropySourceText();
+            }
+
         }
 
         /// <summary>
@@ -3499,6 +3786,25 @@ namespace FfmpegGui
             var encoderName = EncoderInfo.ParseEncoderName(encoderStr);
             var encoderBackend = EncoderInfo.ParseBackend(encoderStr);
 
+            // JPEG 专属下拉是唯一入口：普通 JPEG 项与全局 EncoderCombo 同步；
+            // “仅熵编码优化”强制 Ffmpeg 后端占位，真正执行由 QueueProcessor 分派到 jpegtran。
+            var jpegEncoderChoice = fmt is "jpg" or "jpeg"
+                ? GetJpegEncoderChoice()
+                : Models.JpegEncoderChoice.Ffmpeg;
+            if (fmt is "jpg" or "jpeg")
+            {
+                if (jpegEncoderChoice == Models.JpegEncoderChoice.EntropyOnly)
+                {
+                    encoderBackend = EncoderBackend.Ffmpeg;
+                    encoderName = "mjpeg";
+                }
+                else if (jpegEncoderChoice == Models.JpegEncoderChoice.Cjpegli)
+                {
+                    encoderBackend = EncoderBackend.Cjpegli;
+                    encoderName = "cjpegli";
+                }
+            }
+
             // JXL + 手动色彩空间 → 自动切 cjxl（ffmpeg libjxl 忽略 -color_primaries/-color_trc）
             if (fmt is "jxl" && encoderBackend != EncoderBackend.Cjxl
                 && CjxlService.IsAvailable && IsColorManuallySpecified())
@@ -3571,6 +3877,11 @@ namespace FfmpegGui
                 ColorEngine = (useAdv ? (ColorEngineCombo?.SelectedItem as string) : null) is { } engSel && engSel != "auto"
                     ? engSel : "auto",
                 Encoder = encoderName, EncoderBackend = encoderBackend,
+                JpegEncoderChoice = jpegEncoderChoice,
+                JpegEntropyIccOptimize = JpegEntropyIccCheck?.IsChecked ?? true,
+                JpegEntropyLevel = GetJpegEntropyLevel(),
+                JpegEntropyGainMap = GetJpegEntropyGainMap(),
+                JpegEntropyGainMapMetadata = GetJpegEntropyGainMapMetadata(),
                 Threads = threads,
                 AutoThreads = adaptiveAuto,
                 MetadataMode = GetMetadataMode(),
@@ -4105,6 +4416,13 @@ namespace FfmpegGui
         {
             var fmt = (item.Options.Format ?? "").ToLowerInvariant();
             var inputExt = Path.GetExtension(item.InputPath).ToLowerInvariant();
+
+            // ── JPEG 仅熵编码优化（jpegtran，无 ffmpeg 命令行）──
+            // 必须排在所有单输入分支之前；FfmpegCommandBuilder 对 EntropyOnly 是硬拒绝，
+            // 入队预览若走它会直接抛异常，任务根本进不了队列。
+            if (item.Options.JpegEncoderChoice == Models.JpegEncoderChoice.EntropyOnly)
+                return JpegEntropyService.BuildPreviewCommand(item.InputPath, item.OutputPath,
+                    item.Options.JpegEntropyGainMap, item.Options.JpegEntropyGainMapMetadata);
 
             // ── 两图 GainMap 合成（由产品服务执行，没有一条对应的 ffmpeg 命令行）──
             // 必须排在所有单输入分支之前：否则预览会显示成"拿底图单跑一次编码"，与实际执行相反。
@@ -7010,6 +7328,11 @@ namespace FfmpegGui
                 TiffCompressionAlgo = TiffCompressionCombo?.SelectedItem as string,
                 // ── 编码器后端 ──
                 EncoderBackend = GetCurrentEncoderBackend().ToString(),
+                JpegEncoder = GetJpegEncoderChoice().ToString(),
+                JpegEntropyIccOptimize = JpegEntropyIccCheck?.IsChecked ?? true,
+                JpegEntropyLevel = GetJpegEntropyLevel().ToString(),
+                JpegEntropyGainMap = GetJpegEntropyGainMap(),
+                JpegEntropyGainMapMetadata = GetJpegEntropyGainMapMetadata(),
                 // ── Gain Map ──
                 JpegGainMap = JpegGainMapCheck?.IsChecked == true
                     && GainMapEncoder.FormatCarriesGainMap(NormalizeFormat(FormatCombo?.SelectedItem as string)),

@@ -190,6 +190,33 @@ namespace FfmpegGui.Models
             if (!string.IsNullOrWhiteSpace(p.EncoderName))
                 Encoder = Services.EncoderInfo.ParseEncoderName(p.EncoderName);
 
+            // JPEG 专属选择：新预设写 JpegEncoder；旧预设没有该键 ⇒ 从既有后端映射。
+            // 非 JPEG 预设保持默认 Ffmpeg，不影响其它格式。
+            if (!string.IsNullOrWhiteSpace(p.JpegEncoder)
+                && Enum.TryParse<JpegEncoderChoice>(p.JpegEncoder, true, out var jec))
+            {
+                JpegEncoderChoice = jec;
+            }
+            else if (EncoderBackend == Services.EncoderBackend.Cjpegli)
+            {
+                JpegEncoderChoice = JpegEncoderChoice.Cjpegli;
+            }
+            else
+            {
+                JpegEncoderChoice = JpegEncoderChoice.Ffmpeg;
+            }
+            if (p.JpegEntropyIccOptimize.HasValue)
+                JpegEntropyIccOptimize = p.JpegEntropyIccOptimize.Value;
+            if (!string.IsNullOrWhiteSpace(p.JpegEntropyLevel) &&
+                Enum.TryParse<JpegEntropyLevel>(p.JpegEntropyLevel, true, out var jel))
+                JpegEntropyLevel = jel;
+            else
+                JpegEntropyLevel = JpegEntropyLevel.Basic; // 旧预设无此键 ⇒ 基础档，不继承上一个预设的激进档
+            JpegEntropyGainMap = p.JpegEntropyGainMap ?? false;
+            JpegEntropyGainMapMetadata = string.IsNullOrWhiteSpace(p.JpegEntropyGainMapMetadata)
+                ? Services.GainMapEncoder.GainMapMetadataDefault
+                : p.JpegEntropyGainMapMetadata.Trim().ToLowerInvariant();
+
             // 图片最长边限制
             EnableMaxDimension = p.EnableMaxDimension;
             if (p.MaxDimension > 0) MaxDimension = p.MaxDimension;
@@ -471,6 +498,34 @@ namespace FfmpegGui.Models
         public string? JpegDct { get; set; }
         /// <summary>JPEG 渐进模式: -1=自动, 0=基线, 1=渐进 (Gain Map / mjpeg 路径)</summary>
         public int JpegProgressiveId { get; set; } = 0;  // 0=Baseline (Gain Map 推荐基线)
+        /// <summary>
+        /// JPEG 专属编码器选择（UI 是 JPEG 格自己的下拉，不是全局 EncoderBackend 的第六项）。
+        /// <see cref="JpegEncoderChoice.EntropyOnly"/> ⇒ 只跑 jpegtran 熵编码优化，不重编码。
+        /// 常规档的具体 FFmpeg 编码器名仍由 <see cref="Encoder"/> 携带。
+        /// </summary>
+        public JpegEncoderChoice JpegEncoderChoice { get; set; } = JpegEncoderChoice.Ffmpeg;
+        /// <summary>
+        /// 仅熵编码优化时的 ICC 自动优化开关：true = 标准 sRGB/P3/BT.2020 源 ICC 归一为更小的等价标准
+        /// ICC，源无 ICC 时自动补标准 sRGB ICC；false = 逐字节保留源 ICC（源无 ICC 也不补）。
+        /// 该选项只作用于 <see cref="JpegEncoderChoice.EntropyOnly"/>，不改变常规 JPEG 编码的 ICC 契约。
+        /// </summary>
+        public bool JpegEntropyIccOptimize { get; set; } = true;
+        /// <summary>
+        /// 仅熵编码优化的档位：Basic = jpegtran Huffman + 标准 ICC 归一；
+        /// Aggressive = 额外做文件级结构清理（EXIF 缩略图、重复 APP/COM、EOI 尾随、Fill Bytes）。
+        /// 不改变 DCT/量化/熵编码数据；ICC 内部不做重排/去重。
+        /// </summary>
+        public JpegEntropyLevel JpegEntropyLevel { get; set; } = JpegEntropyLevel.Basic;
+        /// <summary>
+        /// 熵编码路径是否处理 GainMap/MPF 容器。关闭（默认）时维持 fail-closed 拒绝；
+        /// 打开后主图与增益图分别做 Huffman 无损重写，并重建 MPF 偏移。
+        /// </summary>
+        public bool JpegEntropyGainMap { get; set; } = false;
+        /// <summary>
+        /// GainMap 熵编码输出的元数据承载：<c>iso</c>（默认）/ <c>xmp</c> / <c>both</c>。
+        /// 只影响元数据落点，不重新编码主图或增益图像素。
+        /// </summary>
+        public string JpegEntropyGainMapMetadata { get; set; } = Services.GainMapEncoder.GainMapMetadataDefault;
         // ── Gain Map (Ultra HDR) JPEG 选项 ──
         /// <summary>是否启用 Gain Map（JPEG/AVIF/JXL 输出；纯 C# GainMapEncoder + 各容器结构实现，无 libultrahdr 依赖）</summary>
         public bool JpegGainMap { get; set; } = false;

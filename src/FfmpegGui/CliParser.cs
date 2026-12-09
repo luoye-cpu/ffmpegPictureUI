@@ -33,6 +33,20 @@ namespace FfmpegGui
             public EncoderBackend EncoderBackend { get; set; } = EncoderBackend.Ffmpeg;
             /// <summary>用户是否通过 -e/--encoder 显式指定了后端。未指定时按目标格式推断，避免默认 Cjxl 导致非 JXL 格式被错编成 JXL。</summary>
             public bool EncoderBackendExplicit { get; set; } = false;
+            /// <summary>JPEG 专属编码器选择（--jpeg-encoder）。null = 未指定，沿用 -e/预设/默认。</summary>
+            public Models.JpegEncoderChoice? JpegEncoder { get; set; }
+            public bool JpegEncoderExplicit { get; set; } = false;
+            /// <summary>熵编码优化的 ICC 自动优化开关（--jpeg-icc）。</summary>
+            public bool JpegEntropyIccOptimize { get; set; } = true;
+            public bool JpegIccExplicit { get; set; } = false;
+            /// <summary>熵编码优化档位（--jpeg-entropy-level）：basic / aggressive。</summary>
+            public Models.JpegEntropyLevel? JpegEntropyLevel { get; set; }
+            public bool JpegEntropyLevelExplicit { get; set; } = false;
+            /// <summary>熵编码路径的 GainMap 处理开关。</summary>
+            public bool JpegEntropyGainMap { get; set; }
+            public bool JpegEntropyGainMapExplicit { get; set; }
+            /// <summary>GainMap 元数据承载：iso / xmp / both。</summary>
+            public string? JpegEntropyGainMapMetadata { get; set; }
             public int Quality { get; set; } = 75;
             public int Concurrency { get; set; } = Environment.ProcessorCount;
             public bool AutoThreads { get; set; } = false;
@@ -234,6 +248,44 @@ namespace FfmpegGui
                         }
                         break;
                     }
+                    // JPEG 专属选择：与全局 -e 分开，避免把“熵编码优化”塞进 EncoderBackend。
+                    case "--jpeg-encoder":
+                    {
+                        var v = TakeValue();
+                        if (v != null)
+                        {
+                            var jpegKey = v.Trim().ToLowerInvariant().Replace("_", "-");
+                            result.JpegEncoder = jpegKey switch
+                            {
+                                "ffmpeg" or "mjpeg" => Models.JpegEncoderChoice.Ffmpeg,
+                                "cjpegli" or "jpegli" => Models.JpegEncoderChoice.Cjpegli,
+                                "entropy-only" or "entropyonly" or "jpegtran" => Models.JpegEncoderChoice.EntropyOnly,
+                                _ => throw new ArgumentException($"未知 JPEG 编码器: {v}（可选 ffmpeg / cjpegli / entropy-only）")
+                            };
+                            result.JpegEncoderExplicit = true;
+                        }
+                        break;
+                    }
+                    case "--jpeg-icc":
+                    {
+                        var v = TakeValue();
+                        if (v != null)
+                        {
+                            var mode = v.Trim().ToLowerInvariant();
+                            result.JpegEntropyIccOptimize = mode switch
+                            {
+                                "auto" or "optimize" or "on" => true,
+                                "preserve" or "off" or "none" => false,
+                                _ => throw new ArgumentException($"未知 JPEG ICC 模式: {v}（可选 auto / preserve）")
+                            };
+                            result.JpegIccExplicit = true;
+                        }
+                        break;
+                    }
+                    case "--no-jpeg-icc":
+                        result.JpegEntropyIccOptimize = false;
+                        result.JpegIccExplicit = true;
+                        break;
                     case "-q":
                     case "--quality":
                     {
@@ -393,6 +445,45 @@ namespace FfmpegGui
                         break;
                     }
 
+                    // ── 仅熵编码优化档位 ──
+                    case "--jpeg-entropy-level":
+                    {
+                        var v = TakeValue();
+                        if (v != null)
+                        {
+                            result.JpegEntropyLevel = v.Trim().ToLowerInvariant() switch
+                            {
+                                "basic" or "base" or "safe" or "基础" => Models.JpegEntropyLevel.Basic,
+                                "aggressive" or "max" or "激进" => Models.JpegEntropyLevel.Aggressive,
+                                _ => throw new ArgumentException($"未知 JPEG 熵编码档位: {v}（可选 basic / aggressive）")
+                            };
+                            result.JpegEntropyLevelExplicit = true;
+                        }
+                        break;
+                    }
+
+                    // ── 仅熵编码优化的 GainMap 处理开关 / 元数据承载 ──
+                    case "--jpeg-entropy-gainmap":
+                        result.JpegEntropyGainMap = true;
+                        result.JpegEntropyGainMapExplicit = true;
+                        break;
+                    case "--no-jpeg-entropy-gainmap":
+                        result.JpegEntropyGainMap = false;
+                        result.JpegEntropyGainMapExplicit = true;
+                        break;
+                    case "--jpeg-entropy-gainmap-metadata":
+                    {
+                        var v = TakeValue();
+                        if (v != null)
+                        {
+                            var mode = v.Trim().ToLowerInvariant();
+                            if (mode is not ("iso" or "xmp" or "both"))
+                                throw new ArgumentException($"未知 GainMap 熵编码元数据承载: {v}（可选 iso / xmp / both）");
+                            result.JpegEntropyGainMapMetadata = mode;
+                        }
+                        break;
+                    }
+
                     // ── 扩展选项 (key=value 形式，透传给 FfmpegOptions) ──
                     case var a when a.StartsWith("--"):
                         var key = a[2..];
@@ -454,6 +545,18 @@ FFmpegPictureUI - 批量图片/动图/视频转换工具
 编码参数:
   -f, --format <fmt>      输出格式 (jpg, png, webp, avif, jxl, jxr, tiff, gif, dng...)
   -e, --encoder <type>    编码器后端 (Ffmpeg, Cjxl, Cjpegli, Jxr, Dng)
+  --jpeg-encoder <type>   JPEG 专属: ffmpeg | cjpegli | entropy-only（仅重写 Huffman 表，无损）
+  --jpeg-icc <mode>       熵编码 ICC: auto | preserve（auto=补/归一标准 ICC；preserve=原样保留）
+  --no-jpeg-icc           等同 --jpeg-icc preserve
+  --jpeg-entropy-level <mode>
+                          仅熵编码优化档位: basic（默认，Huffman + EXIF 缩略图清理 + 标准 ICC）
+                          | aggressive（在 basic 上再清理重复 APP/COM/EOI 尾随/Fill Bytes；
+                          保留 ICC、方向、GainMap/MPF，不重做 DCT/量化/熵编码）
+  --jpeg-entropy-gainmap  仅熵编码优化时处理 GainMap/MPF：主图/增益图分别 jpegtran，
+                          重建 MPF 偏移；默认关闭（关闭时 GainMap/MPF fail-closed）
+  --no-jpeg-entropy-gainmap  显式关闭（覆盖预设）
+  --jpeg-entropy-gainmap-metadata <iso|xmp|both>
+                          GainMap 元数据承载；默认 iso（标准 ISO 21496-1），xmp=传统 hdrgm
   -q, --quality <1-100>   质量参数（**默认按格式**：png/apng=100, webp=95, jpg/jpegli=92, avif/jxl/gif=90；
                           引擎路径下若与格式默认值不同会被视为「用户显式指定」并如实承接）
   -j, --jobs, --concurrency <n>  并发任务数 (默认: CPU核心数)
@@ -894,6 +997,42 @@ FFmpegPictureUI - 批量图片/动图/视频转换工具
             if (!string.IsNullOrWhiteSpace(options.Encoder)
                 && !EncoderDetectionService.IsEncoderForFormat(options.Encoder, options.EncoderBackend, options.Format))
                 options.Encoder = null;
+
+            // JPEG 专属选择：--jpeg-encoder 优先于 -e；只有 entropy-only 会改变执行路径。
+            if (opts.JpegEncoderExplicit && opts.JpegEncoder is { } jpegChoice)
+            {
+                options.JpegEncoderChoice = jpegChoice;
+                if (jpegChoice == Models.JpegEncoderChoice.EntropyOnly)
+                {
+                    options.EncoderBackend = EncoderBackend.Ffmpeg;
+                    options.Encoder = null;
+                }
+                else if (jpegChoice == Models.JpegEncoderChoice.Cjpegli)
+                {
+                    options.EncoderBackend = EncoderBackend.Cjpegli;
+                    options.Encoder = null;
+                }
+                else
+                {
+                    options.EncoderBackend = EncoderBackend.Ffmpeg;
+                    options.Encoder = null;
+                }
+            }
+            else
+            {
+                // 旧 CLI 只给 -e Cjpegli 时，JPEG 下拉的同一格语义要能回读出来。
+                options.JpegEncoderChoice = options.Format is "jpg" or "jpeg" && options.EncoderBackend == EncoderBackend.Cjpegli
+                    ? Models.JpegEncoderChoice.Cjpegli
+                    : Models.JpegEncoderChoice.Ffmpeg;
+            }
+            if (opts.JpegIccExplicit)
+                options.JpegEntropyIccOptimize = opts.JpegEntropyIccOptimize;
+            if (opts.JpegEntropyLevelExplicit && opts.JpegEntropyLevel is { } entropyLevel)
+                options.JpegEntropyLevel = entropyLevel;
+            if (opts.JpegEntropyGainMapExplicit)
+                options.JpegEntropyGainMap = opts.JpegEntropyGainMap;
+            if (!string.IsNullOrWhiteSpace(opts.JpegEntropyGainMapMetadata))
+                options.JpegEntropyGainMapMetadata = opts.JpegEntropyGainMapMetadata;
 
             // 应用扩展选项
             foreach (var kv in opts.ExtraOptions)

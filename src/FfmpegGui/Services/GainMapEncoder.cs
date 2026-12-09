@@ -1605,7 +1605,7 @@ public static class GainMapEncoder
     ///   [min_version: u16 BE][writer_version: u16 BE][flags: u8]
     ///   flags: bit7=multi-channel, bit6=useBaseColorSpace, bit3=common denominator
     ///   然后各字段分数编码 (独立分母)
-    /// 底图始终 SDR（BaseRenditionIsHDR=False）⇒ 增益为上映射：
+    /// 底图始终 SDR（BaseRenditionIsHdr=False）⇒ 增益为上映射：
     ///   gainMapMin = 0、gainMapMax = +log2(headroom)；
     ///   baseHdrHeadroom = log2(1.0) = 0、alternateHdrHeadroom = log2(headroom)。
     /// ⚠️ 分母必须与 N = log2×100 匹配（旧写法负值时用分母 1 → 第三方解出 -230而非 -2.3）。
@@ -1686,7 +1686,7 @@ public static class GainMapEncoder
     /// <summary>
     /// 构建 hdrgm XMP 元数据 (APP1 段数据, 含命名空间)。
     /// 对齐 libultrahdr generateXmpForPrimaryImage: GainMap item 写 Item:Length。
-    /// 底图始终 SDR ⇒ BaseRenditionIsHDR=False、GainMapMin=0、GainMapMax=+log2(headroom)，
+    /// 底图始终 SDR ⇒ BaseRenditionIsHdr=False、GainMapMin=0、GainMapMax=+log2(headroom)，
     /// 与 ISO 二进制声明保持一致（两者不一致时本软件解码以 ISO 为准并告警）。
     /// 底图色域（sRGB / Rec.2020 SDR）由底图自己的 ICC 描述，XMP 不携带 primaries 字段。
     /// </summary>
@@ -1716,7 +1716,8 @@ public static class GainMapEncoder
     }
 
     private static byte[] BuildXmpMetadata(int baseW, int baseH, int gmW, int gmH, bool multiChannel,
-        float maxLog2Gain, float hdrCapacityLog2, long gainMapLength, float minLog2Gain = 0f)
+        float maxLog2Gain, float hdrCapacityLog2, long gainMapLength, float minLog2Gain = 0f,
+        string? baseRenditionIsHdr = null)
     {
         // ⚠ GainMapMax = **量程**（量化区间上沿，可与 peak/203 不同）；HDRCapacityMax = 显示容量。
         //    两者分开后，两图合成的暗底图（需要 > peak/203 的增益）不再被写成错误容量。
@@ -1752,7 +1753,7 @@ public static class GainMapEncoder
             $"<hdrgm:MapPrimary>{baseW}x{baseH}</hdrgm:MapPrimary>" +
             $"<hdrgm:MapSecondary>{gmW}x{gmH}</hdrgm:MapSecondary>" +
             "<hdrgm:MapImageRatio>1.0</hdrgm:MapImageRatio>" +
-            "<hdrgm:BaseRenditionIsHDR>" + nine.BaseRenditionIsHdr + "</hdrgm:BaseRenditionIsHDR>" +
+            "<hdrgm:BaseRenditionIsHDR>" + (baseRenditionIsHdr ?? nine.BaseRenditionIsHdr) + "</hdrgm:BaseRenditionIsHDR>" +
             $"<hdrgm:GainMapMin>{nine.GainMapMin}</hdrgm:GainMapMin>" +
             $"<hdrgm:GainMapMax>{nine.GainMapMax}</hdrgm:GainMapMax>" +
             $"<hdrgm:Gamma>{nine.Gamma}</hdrgm:Gamma>" +
@@ -1783,7 +1784,7 @@ public static class GainMapEncoder
         string xmp =
             "<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>" +
             "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">" +
-            "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999-02-22-rdf-syntax-ns#\">" +
+            "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">" +
             "<rdf:Description rdf:about=\"\" xmlns:hdrgm=\"http://ns.adobe.com/hdr-gain-map/1.0/\"" +
             $" hdrgm:Version=\"{nine.Version}\"" +
             $" hdrgm:GainMapMin=\"{nine.GainMapMin}\"" +
@@ -1815,6 +1816,132 @@ public static class GainMapEncoder
         return ms.ToArray();
     }
 
+    /// <summary>
+    /// 由逐通道 <see cref="GainMapDecoder.GainMapMetadata"/> 构建 ISO 21496-1 载荷。
+    /// 熵编码重写路径用它保留源件的逐通道 min/max/gamma/offset（旧的重载只接受统一标量）。
+    /// </summary>
+    internal static byte[] BuildIso21496Metadata(GainMapDecoder.GainMapMetadata metadata)
+    {
+        int channels = metadata.Channels == 3 ? 3 : 1;
+        byte flags = 0;
+        if (channels == 3) flags |= 0x80;
+        if (metadata.UseBaseColorSpace) flags |= 0x40;
+        // bit2 = backwardDirection。源 ISO 的原始位优先原样保留；源只有 XMP 时，
+        // 用 BaseRenditionIsHDR 补出同义位，避免重写后把 HDR 底图方向静默翻成 SDR 底图。
+        if (metadata.BackwardDirectionFlag == true ||
+            (metadata.BackwardDirectionFlag is null && metadata.BaseRenditionIsHdr))
+            flags |= 0x04;
+
+        using var ms = new MemoryStream();
+        var bw = new BinaryWriter(ms);
+        WriteBe16(bw, 0);
+        WriteBe16(bw, 0);
+        bw.Write(flags);
+
+        WriteFraction(bw, metadata.HdrCapacityMin, 1_000_000);
+        WriteFraction(bw, metadata.HdrCapacityMax, 1_000_000);
+
+        for (int c = 0; c < channels; c++)
+        {
+            WriteFraction(bw, metadata.GainMapMinC[c], 1_000_000);
+            WriteFraction(bw, metadata.GainMapMaxC[c], 1_000_000);
+            WriteFraction(bw, metadata.GammaC[c], 1_000_000);
+            WriteFraction(bw, metadata.OffsetSdrC[c], 1_000_000);
+            WriteFraction(bw, metadata.OffsetHdrC[c], 1_000_000);
+        }
+        return ms.ToArray();
+    }
+
+    private static void WriteFraction(BinaryWriter bw, float value, int denominator)
+    {
+        var n = (int)MathF.Round(value * denominator);
+        WriteBe32Bytes(bw, unchecked((uint)n));
+        WriteBe32Bytes(bw, (uint)denominator);
+    }
+
+    /// <summary>由逐通道元数据构建次图（增益图）的 hdrgm XMP；逐通道值不同时写 rdf:Seq，相同时保持属性形式。</summary>
+    internal static byte[] BuildSecondaryXmpMetadata(GainMapDecoder.GainMapMetadata metadata)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        int channels = metadata.Channels == 3 ? 3 : 1;
+        string F(float v) => v.ToString("0.######", inv);
+
+        bool Same(float[] values)
+        {
+            var first = values[0];
+            for (int c = 1; c < channels; c++)
+                if (MathF.Abs(values[c] - first) >= 1e-7f) return false;
+            return true;
+        }
+
+        bool scalar = Same(metadata.GainMapMinC) && Same(metadata.GainMapMaxC) &&
+                      Same(metadata.GammaC) && Same(metadata.OffsetSdrC) && Same(metadata.OffsetHdrC);
+
+        string xmp;
+        if (scalar)
+        {
+            // 参考读手（libultrahdr / jpegrutils）只认 hdrgm 属性形式；逐通道同值时必须走这里。
+            xmp =
+                "<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>" +
+                "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">" +
+                "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">" +
+                "<rdf:Description rdf:about=\"\" xmlns:hdrgm=\"http://ns.adobe.com/hdr-gain-map/1.0/\"" +
+                " hdrgm:Version=\"1.0\"" +
+                $" hdrgm:GainMapMin=\"{F(metadata.GainMapMinC[0])}\"" +
+                $" hdrgm:GainMapMax=\"{F(metadata.GainMapMaxC[0])}\"" +
+                $" hdrgm:Gamma=\"{F(metadata.GammaC[0])}\"" +
+                $" hdrgm:OffsetSDR=\"{F(metadata.OffsetSdrC[0])}\"" +
+                $" hdrgm:OffsetHDR=\"{F(metadata.OffsetHdrC[0])}\"" +
+                $" hdrgm:HDRCapacityMin=\"{F(metadata.HdrCapacityMin)}\"" +
+                $" hdrgm:HDRCapacityMax=\"{F(metadata.HdrCapacityMax)}\"" +
+                $" hdrgm:BaseRenditionIsHDR=\"{(metadata.BaseRenditionIsHdr ? "True" : "False")}\"/>" +
+                "</rdf:RDF></x:xmpmeta>" +
+                "<?xpacket end=\"w\"?>";
+        }
+        else
+        {
+            string Element(string name, float[] values)
+            {
+                var sb = new StringBuilder();
+                sb.Append($"<hdrgm:{name}><rdf:Seq>");
+                for (int c = 0; c < channels; c++) sb.Append("<rdf:li>").Append(F(values[c])).Append("</rdf:li>");
+                sb.Append("</rdf:Seq></hdrgm:").Append(name).Append('>');
+                return sb.ToString();
+            }
+
+            xmp =
+                "<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>" +
+                "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">" +
+                "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">" +
+                "<rdf:Description rdf:about=\"\" xmlns:hdrgm=\"http://ns.adobe.com/hdr-gain-map/1.0/\">" +
+                "<hdrgm:Version>1.0</hdrgm:Version>" +
+                Element("GainMapMin", metadata.GainMapMinC) +
+                Element("GainMapMax", metadata.GainMapMaxC) +
+                Element("Gamma", metadata.GammaC) +
+                Element("OffsetSDR", metadata.OffsetSdrC) +
+                Element("OffsetHDR", metadata.OffsetHdrC) +
+                $"<hdrgm:HDRCapacityMin>{F(metadata.HdrCapacityMin)}</hdrgm:HDRCapacityMin>" +
+                $"<hdrgm:HDRCapacityMax>{F(metadata.HdrCapacityMax)}</hdrgm:HDRCapacityMax>" +
+                $"<hdrgm:BaseRenditionIsHDR>{(metadata.BaseRenditionIsHdr ? "True" : "False")}</hdrgm:BaseRenditionIsHDR>" +
+                "</rdf:Description></rdf:RDF></x:xmpmeta>" +
+                "<?xpacket end=\"w\"?>";
+        }
+
+        var ns = Encoding.ASCII.GetBytes("http://ns.adobe.com/xap/1.0/\0");
+        var xmpBytes = Encoding.UTF8.GetBytes(xmp);
+        var payload = new byte[ns.Length + xmpBytes.Length];
+        Array.Copy(ns, 0, payload, 0, ns.Length);
+        Array.Copy(xmpBytes, 0, payload, ns.Length, xmpBytes.Length);
+        return payload;
+    }
+
+    /// <summary>主图 XMP（含 Container Directory + Item:Length）；用于源件只有 ISO、没有主图 XMP 的场合。</summary>
+    internal static byte[] BuildPrimaryXmpMetadata(GainMapDecoder.GainMapMetadata metadata,
+        int baseW, int baseH, int gainMapW, int gainMapH, long gainMapLength)
+        => BuildXmpMetadata(baseW, baseH, gainMapW, gainMapH, metadata.Channels == 3,
+            metadata.GainMapMaxC[0], metadata.HdrCapacityMax, gainMapLength, metadata.GainMapMinC[0],
+            metadata.BaseRenditionIsHdr ? "True" : "False");
+
     /// <summary>构建 MPF (Multi-Picture Format) 二进制数据 (APP2 'MPF\0' 段数据)。对齐 TrueToneCap/libultrahdr 已验证格式。</summary>
     /// <remarks>
     /// MPF APP2 数据布局 (相对数据起始):
@@ -1829,7 +1956,7 @@ public static class GainMapEncoder
     ///   offset 70:  Image Entry 1 (16): attr=0x000000, size=mpfSize, offset=mpfOffset, reserved
     /// 总长 86。字段顺序 = attribute → size → offset (CIPA DC-007)。
     /// </remarks>
-    private static byte[] BuildMpf(int mpfOffset, int mpfSize, int primarySize)
+    internal static byte[] BuildMpf(int mpfOffset, int mpfSize, int primarySize)
     {
         var ms = new MemoryStream(86);
         var bw = new BinaryWriter(ms);

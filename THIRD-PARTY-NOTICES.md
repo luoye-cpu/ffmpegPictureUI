@@ -46,6 +46,7 @@ Full license texts are provided in the [`licenses/`](licenses/) directory of thi
 | ↳ AOM (libaom) | `PLAN/artifacts/` | BSD-2-Clause + AOM 专利授权 | (c) 2016 Alliance for Open Media |
 | **jxrlib** — `JxrEncApp.exe`, `JxrDecApp.exe` | 微软 2013 参考实现，`PLAN/artifacts/` | BSD-2-Clause | (c) Microsoft Corp. |
 | **oxipng** — `oxipng.exe`（PNG 出口优化器） | 10.2.1（上游 github.com/oxipng/oxipng releases），`PLAN/artifacts/` | MIT | (c) 2016 Joshua Holmer |
+| **jpegtran** — `jpegtran.exe`（JPEG 熵编码优化） | libjpeg-turbo **2.1.5.1** 源码本地 8-bit 静态构建（`WITH_SIMD=0`），`PLAN/artifacts/` | BSD-3-Clause + IJG + zlib | (c) 2009-2024 libjpeg-turbo Project |
 
 ### 1.2 仅构建期使用（不随发行包分发）· Build-time only (not distributed)
 
@@ -249,7 +250,8 @@ licenses/                ← 各第三方许可原文
 此外，`PLAN/jxl/bin/` 目录随上游二进制自带 10 份许可文件（`LICENSE.libjxl`、`LICENSE.brotli`、
 `LICENSE.giflib`、`LICENSE.highway`、`LICENSE.libjpeg-turbo`、`LICENSE.libpng`、`LICENSE.libwebp`、
 `LICENSE.sjpeg`、`LICENSE.skcms`、`LICENSE.zlib`），`PLAN/exiftool/` 自带 ExifTool 与 Perl 的许可文件。
-这些文件**必须保留，不得删除**。
+这些文件**必须保留，不得删除**。`licenses/BSD-3-Clause-libjpeg-turbo.txt` 是 `jpegtran.exe` 的完整许可原文
+（libjpeg-turbo 的 BSD-3-Clause + IJG + zlib 三段文本）。
 
 ---
 

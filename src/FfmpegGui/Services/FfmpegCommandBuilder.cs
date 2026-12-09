@@ -17,6 +17,12 @@ namespace FfmpegGui.Services
         /// </param>
         public static string BuildArguments(FfmpegOptions options, string inputPath, string outputPath, string? probeInputPath = null)
         {
+            // “仅熵编码优化”不是 ffmpeg 编码器：它由 JpegEntropyService 直接调 jpegtran。
+            // 这里硬拒，防止任何调用点把它静默降级成 mjpeg 重编码（那会破坏系数无损承诺）。
+            if (options.JpegEncoderChoice == Models.JpegEncoderChoice.EntropyOnly)
+                throw new InvalidOperationException(
+                    "JpegEncoderChoice.EntropyOnly must be executed by JpegEntropyService (jpegtran), not FfmpegCommandBuilder.");
+
             // 探测专用输入：默认与真实输入一致；stdin 时由调用方给出可探测的替代文件。
             string probeInput = string.IsNullOrWhiteSpace(probeInputPath) ? inputPath : probeInputPath!;
             var args = new List<string>();

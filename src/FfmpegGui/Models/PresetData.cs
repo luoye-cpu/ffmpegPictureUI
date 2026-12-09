@@ -60,6 +60,16 @@ namespace FfmpegGui.Models
         public string? JpegHuffman { get; set; }
         public string? JpegDct { get; set; }
         public int JpegProgressiveId { get; set; }
+        /// <summary>JPEG 专属编码器选择: Ffmpeg / Cjpegli / EntropyOnly。null=旧预设，按 EncoderBackend 映射。</summary>
+        public string? JpegEncoder { get; set; }
+        /// <summary>仅熵编码优化的 ICC 自动优化开关；null=旧预设，保持当前默认（true）。</summary>
+        public bool? JpegEntropyIccOptimize { get; set; }
+        /// <summary>仅熵编码优化档位：Basic / Aggressive；null=旧预设，保持当前默认（Basic）。</summary>
+        public string? JpegEntropyLevel { get; set; }
+        /// <summary>熵编码路径的 GainMap 处理开关；null=旧预设，默认关闭。</summary>
+        public bool? JpegEntropyGainMap { get; set; }
+        /// <summary>GainMap 熵编码输出承载：iso / xmp / both；null=旧预设，默认 iso。</summary>
+        public string? JpegEntropyGainMapMetadata { get; set; }
         public bool JxlPreserveUltrahdr { get; set; } = true;
         /// <summary>JPEG→JXL 无损重封装（不解码，直接复制 DCT 系数）。默认值引
         /// <see cref="FfmpegOptions.DefaultJxlLosslessJpeg"/>，与数据模型同一处。</summary>

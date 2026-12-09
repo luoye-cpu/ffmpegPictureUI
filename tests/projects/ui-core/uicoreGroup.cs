@@ -434,6 +434,39 @@ namespace Tests.UiCore
                 Check("C22c 非 PNG(JPEG) → oxipng 面板隐藏", panel?.IsVisible == false,
                       $"visible={panel?.IsVisible}");
             });
+            // C23（2026-12-08）：JPEG 仅熵编码面板的 GainMap 开关与元数据承载联动。
+            //   开关关闭时 meta 下拉必须隐藏；打开后显示；切到“传统 XMP”时提示必须点名 hdrgm。
+            //   这条锁的是 UI 接线，不重复产品侧 MPF/ISO 重建（那由 verify-jpeg-entropy 的 E2E 判）。
+            Safe("C23 GainMap熵编码开关+元数据承载联动", () =>
+            {
+                SetFormat("JPEG"); Pump(8);
+                var combo = Find<ComboBox>("JpegEncoderCombo");
+                var gain = Find<CheckBox>("JpegEntropyGainMapCheck");
+                var label = Find<TextBlock>("JpegEntropyGainMapMetadataLabel");
+                var meta = Find<ComboBox>("JpegEntropyGainMapMetadataCombo");
+                var hint = Find<TextBlock>("JpegEntropyGainMapHint");
+                var old = combo?.SelectedIndex ?? -1;
+                try
+                {
+                    var idx = combo?.Items?.IndexOf("仅熵编码优化（无损，jpegtran）") ?? -1;
+                    if (combo != null) combo.SelectedIndex = idx; Pump(8);
+                    Check("C23a 仅熵编码档显示 GainMap 开关", gain?.IsVisible == true,
+                          $"visible={gain?.IsVisible}, encoderIdx={idx}");
+                    if (gain != null) gain.IsChecked = true; Pump(8);
+                    Check("C23b 打开开关显示承载下拉", label?.IsVisible == true && meta?.IsVisible == true,
+                          $"label={label?.IsVisible}, meta={meta?.IsVisible}");
+                    if (meta != null) meta.SelectedIndex = 1; Pump(8);
+                    Check("C23c 传统 XMP 提示点名 hdrgm", hint?.Text?.Contains("hdrgm", StringComparison.OrdinalIgnoreCase) == true,
+                          $"hint=\"{hint?.Text}\"");
+                    if (gain != null) gain.IsChecked = false; Pump(8);
+                    Check("C23d 关闭开关隐藏承载下拉", meta?.IsVisible == false,
+                          $"meta={meta?.IsVisible}");
+                }
+                finally
+                {
+                    if (combo != null) combo.SelectedIndex = old; Pump(4);
+                }
+            });
         }
 
         // ══════════════════════════ 组 D ══════════════════════════

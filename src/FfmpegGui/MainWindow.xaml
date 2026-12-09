@@ -267,6 +267,7 @@
       <ScrollViewer>
         <StackPanel Margin="14" Spacing="8">
           <TextBlock Text="{ext:Loc parameter.panel}" FontSize="20" FontWeight="Bold" Margin="0,0,0,4" VerticalAlignment="Center"/>
+          <StackPanel x:Name="JpegEntropyHiddenPanel" Spacing="8">
           <WrapPanel HorizontalAlignment="Stretch" Margin="0,0,0,0">
             <Button x:Name="PresetManagerBtn" Content="{ext:Loc preset}" FontSize="12" Padding="8,3"
                     ToolTip.Tip="{ext:Loc tip.preset.mgr}"
@@ -295,6 +296,51 @@
             <sys:String>TIFF</sys:String>
             <sys:String>JPEG XR</sys:String>
           </ComboBox>
+          </StackPanel>
+          <!-- JPEG 专属编码器下拉：与全局 EncoderCombo 分开。
+               选“仅熵编码优化”时 StillOptionsPanel 整体隐藏，只留本面板 + 输出/队列/日志/预览。 -->
+          <StackPanel x:Name="JpegEncoderPanel" IsVisible="False" Spacing="4" Margin="0,4,0,0">
+            <TextBlock Text="JPEG 编码器" FontSize="13" FontWeight="Bold"/>
+            <ComboBox x:Name="JpegEncoderCombo">
+              <ComboBox.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding}" MaxWidth="250" TextTrimming="CharacterEllipsis"
+                             ToolTip.Tip="{Binding}"/>
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock x:Name="JpegEntropyModeHint" IsVisible="False"
+                       Text="仅重写 Huffman 熵编码表：DCT 系数、量化表、采样、尺寸和像素不变。"
+                       FontSize="11" TextWrapping="Wrap"
+                       Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+            <TextBlock x:Name="JpegEntropyLevelLabel" IsVisible="False"
+                       Text="优化档位" FontSize="12" Margin="0,2,0,0"/>
+            <ComboBox x:Name="JpegEntropyLevelCombo" IsVisible="False" SelectedIndex="0"
+                      ToolTip.Tip="基础：Huffman + EXIF 缩略图清理 + 标准 ICC；激进：再清理重复 APP/COM、EOI 尾随数据与 Marker Fill Bytes（保留 ICC/方向/GainMap/MPF）">
+              <sys:String>基础（仅熵编码优化）</sys:String>
+              <sys:String>激进（清理元数据/结构冗余）</sys:String>
+            </ComboBox>
+            <CheckBox x:Name="JpegEntropyIccCheck" IsVisible="False" IsChecked="True"
+                      Content="ICC 自动优化（补标准 ICC / 归一标准 ICC）"
+                      FontSize="12"/>
+            <CheckBox x:Name="JpegEntropyGainMapCheck" IsVisible="False"
+                      Content="处理 GainMap（MPF 主图 + 增益图）"
+                      FontSize="12"/>
+            <TextBlock x:Name="JpegEntropyGainMapMetadataLabel" IsVisible="False"
+                       Text="GainMap 元数据承载" FontSize="12" Margin="0,2,0,0"/>
+            <ComboBox x:Name="JpegEntropyGainMapMetadataCombo" IsVisible="False" SelectedIndex="0"
+                      ToolTip.Tip="标准 ISO 21496-1：APP2；传统 XMP：hdrgm。两者都写时可兼容旧读手与新读手。">
+              <sys:String>标准 ISO 21496-1</sys:String>
+              <sys:String>传统 XMP（hdrgm）</sys:String>
+              <sys:String>两者</sys:String>
+            </ComboBox>
+            <TextBlock x:Name="JpegEntropyGainMapHint" IsVisible="False"
+                       FontSize="11" TextWrapping="Wrap"
+                       Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+            <TextBlock x:Name="JpegEntropySourceText" IsVisible="False"
+                       FontSize="11" TextWrapping="Wrap"
+                       Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+          </StackPanel>
           <!-- 动图参数面板 -->
           <StackPanel x:Name="AnimationPanel" IsVisible="False" Spacing="4" Margin="0,4,0,0">
             <TextBlock Text="{ext:Loc animation.params}" FontSize="13" FontWeight="Bold"/>
@@ -990,6 +1036,7 @@
 
           <!-- CPU 线程 (静态/动图/RAW 通用, 2026-08-15 移出 StillOptionsPanel:
                RAW 模式 dngtool 也支持 -threads, 需在此可见) -->
+          <StackPanel x:Name="ThreadCommandPanel" Spacing="8">
           <TextBlock Text="{ext:Loc cpu.threads}" Margin="0,4,0,0"/>
           <!-- ⚠ 用 WrapPanel 而非横向 StackPanel：左侧面板可用宽仅 ~236px，
                横向 StackPanel 溢出时**既不换行也不滚动** ⇒ ThreadHintLabel（动态文本）会被直接裁掉。
@@ -1002,6 +1049,7 @@
           <NumericUpDown x:Name="ThreadsBox" Value="4" Minimum="1" Maximum="64" IsEnabled="False"/>
 
           <Button Content="{ext:Loc generate.command}" Click="BuildCommand_Click" Margin="0,12,0,0" Padding="8"/>
+          </StackPanel>
         </StackPanel>
       </ScrollViewer>
     </Border>
