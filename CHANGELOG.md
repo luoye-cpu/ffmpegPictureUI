@@ -19,7 +19,7 @@
 - **承载可选**：`--jpeg-entropy-gainmap-metadata iso|xmp|both`（默认 `iso`）。`iso` 写 ISO 21496-1（APP2，逐通道 min/max/gamma/offset，分母 1,000,000）；`xmp` 写 hdrgm XMP；`both` 双写。源已有对应载荷时优先复用，缺失时按已解析的逐通道元数据生成。
 - **UI / 预设**：仅 JPEG + “仅熵编码优化”档显示“处理 GainMap（MPF 主图 + 增益图）”开关与“GainMap 元数据承载”下拉（标准 ISO / 传统 XMP / 两者），默认 `iso`；预设新增可空字段，旧预设缺省为关闭。
 - **门禁**：`verify-jpeg-entropy` **157/0**（新增真 GainMap 夹具：关闭拒绝、ISO、XMP、both+aggressive、MPF size/offset、DQT/SOF、两图解码像素哈希、ISO 逐通道分数、XMP-only / ISO-only / XMP 缺 Channels / ISO 在主图 / backward-direction flags、规范 `hdrgm:BaseRenditionIsHDR` 大小写、无效伪 GainMap 零产物；并断言开关打开时普通单图 JPEG 仍走原有单图路径）；`verify-ui-host` **524/0**（ui-core C23 四条开关联动）；`verify-module-registry` **12/0**；`verify-ui-split-union` **524=524**；构建 0 警告 / 0 错误。
-- **边界**：仅支持恰好 2 张图的 GainMap 容器；通用 MPO、多图 MPF、Apple 专有 GainMap、多 XMP/ISO 段尚未覆盖；本版未升版本位、未出包。
+- **边界**：仅支持恰好 2 张图的 GainMap 容器；通用 MPO、多图 MPF、Apple 专有 GainMap、多 XMP/ISO 段尚未覆盖；本版随 2026-12-09 RC5 重出。
 
 ### v1.6.0-rc5 (2026-12-08) — JPEG 熵编码两档：缩略图归基础档，激进档清理结构冗余
 
@@ -29,7 +29,9 @@
 - **GainMap/MPF 仍 fail-closed**：GainMap JPEG 是“主图 + MPF 副图”容器，jpegtran 只优化主图并改变其长度，APP2 MPF 中的副图偏移会失效；直接放行会产出副图不可达的坏文件。因此当前在进入熵编码前拒绝，零产物；专用 MPF-aware 重写不在本版范围。元数据清理器也不会把 ICC/MPF APP2 或含 `hdrgm`/`GainMap`/`21496-1` 的 APP1 参与去重。
 - **门禁**：`verify-jpeg-entropy` **94/0**；`verify-ui-host` **520/0**；`verify-module-registry` **11/0**；构建 0 警告 / 0 错误。
 - **RC5 出货包**：`FFmpegPictureUI-v1.6.0-rc5-x64.7z` 12,255,326 B / SHA-256 `F0BAA8A7FF0527B12B484FAD0F61FAFE43AA23A2BD176CFFA871638682DB0999`；`FFmpegPictureUI-v1.6.0-rc5-x64-full.7z` 56,633,154 B / SHA-256 `40AD9AA28B856B10193A103D73C750A2D108F0D4CFBE70D9AA774CED430E8195`。包内 `FfmpegGui.exe` 25,316,864 B，`ProductVersion=1.6.0-rc5+8b552057e90b01f1b6293597b95bbaa6ffd07c85`，sha256[:16] app `F1CE58472B5E1CE7` / full `FE73FFCA6BA847F7`。`7z t` 两档通过；`verify-release-package` **16/0**；`verify-package-gui-starts` **6/0 + 1 SKIP**（提权会话托盘 ⑥，非产品红）。
-- **边界**：未做 MPF/GainMap 的无损优化；未跑 107 条全量基线；`probe:bench` 仍为已知负载敏感项，不纳入发布清单。
+- **RC5 重出（2026-12-09，含 JPEG 熵编码 GainMap/MPF）**：旧包已按“只留最新一档”替换。新 `FFmpegPictureUI-v1.6.0-rc5-x64.7z` **13,114,564 B** / SHA-256 `D78CBA8E4826D883515F2403923CE93EFC609912DAEE917A03B148922347F875`；`FFmpegPictureUI-v1.6.0-rc5-x64-full.7z` **57,485,082 B** / SHA-256 `3A0EED406B2E45FF810D4F89B846B8604E9A770AA37EE7EE2EE48BB8E39825FD`。两档 `7z t` 通过（app 21 文件 / full 586 文件）；包内 `FfmpegGui.exe` **28,338,176 B**，`ProductVersion=1.6.0-rc5+cb4ae9f608977a2eef69632cf88d773730f418b5`，sha16 app `9134EB0727C247FA` / full `91B8B44DBA816A97`；app/full 均随附 `PLAN\artifacts\jpegtran.exe`（515,584 B，与 `publish/PLAN` 同指纹）。`verify-release-package` **16/0**；`verify-package-gui-starts` **6/0 + 1 SKIP**（提权会话托盘 ⑥，非产品红）；app 包 headless GainMap 冒烟通过（输出 2 幅图 + MPF + ISO + hdrgm，5,968 B）。
+- **边界更正**：本版旧条目中的“未做 MPF/GainMap 的无损优化”已由 2026-12-09 重出条目取代；GainMap 熵编码由 `--jpeg-entropy-gainmap` 显式开启，默认仍 fail-closed。
+- **边界**：未跑 107 条全量基线；`probe:bench` 仍为已知负载敏感项，不纳入发布清单。
 
 ### v1.6.0-rc4 (2026-12-07) — JPEG 出口一律写显式 ICC（默认 v4.4）
 
