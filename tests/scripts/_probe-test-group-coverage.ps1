@@ -475,6 +475,15 @@ function Get-CallSites($ast, [string]$tag, [string[]]$modeList) {
     return @{ Rows = $rows; HostCmds = $nHost }
 }
 
+function Get-GroupHost([string]$gname) {
+    $cj = @(Get-ChildItem "tests/projects/$gname" -Filter '*.csproj' -File -EA SilentlyContinue)
+    foreach ($c in $cj) {
+        $mm = [regex]::Match((Get-Content $c.FullName -Raw), '<AssemblyName>([^<]+)</AssemblyName>')
+        if ($mm.Success) { return ($mm.Groups[1].Value + '.exe') }
+    }
+    return "tests/projects/$gname 的宿主 exe（未取到 AssemblyName）"
+}
+
 # fullrun 点名用的 exe 名缓存（Get-GroupHost 每次都读 csproj ⇒ 扫描前算一遍；2026-11-12 5b）
 $groupHostExe = @{}
 foreach ($g0 in $groupMap.Keys) { $groupHostExe[$g0] = (Get-GroupHost $g0) }
@@ -636,14 +645,6 @@ foreach ($sf in (@('tests/projects/ServiceProbe/Program.cs') + @((Get-ChildItem 
 function Get-GroupOf([string]$mode) {
     foreach ($g in $groupMap.Keys) { if ($groupMap[$g] -ccontains $mode) { return $g } }
     return '?'
-}
-function Get-GroupHost([string]$gname) {
-    $cj = @(Get-ChildItem "tests/projects/$gname" -Filter '*.csproj' -File -EA SilentlyContinue)
-    foreach ($c in $cj) {
-        $mm = [regex]::Match((Get-Content $c.FullName -Raw), '<AssemblyName>([^<]+)</AssemblyName>')
-        if ($mm.Success) { return ($mm.Groups[1].Value + '.exe') }
-    }
-    return "tests/projects/$gname 的宿主 exe（未取到 AssemblyName）"
 }
 function Get-OwnerHint([string]$mode) {
     $g = Get-GroupOf $mode
@@ -1048,6 +1049,7 @@ $offExplicit = [ordered]@{
     'cleanup-structure.ps1'        = '脚手架（结构清理）'
     'insert_cicp.ps1'              = '脚手架（历史一次性 PNG cICP 注入）'
     '_check-ps-parse.ps1'          = '单文件 PS 解析取数器（账本 §36/§40 手跑用；判据本体在 verify-ps-compat.ps1，本支只喂它自己的手跑复现）'
+    '_release-gate-check.ps1'      = '出包前红态闸（pack.ps1 在复制/压缩前调用；读 tests/output/release-gates.json 做 fail-closed 对账，不是整轮门禁 ⇒ 不进 $scriptList）'
 }
 $managedBlob = ''
 foreach ($f5 in $scriptListAll) {
