@@ -133,9 +133,9 @@ pwsh -NoProfile -File tests/scripts/_run-step3-gates.ps1 -Scripts verify-ui-host
 
 ## 7. 现行口径与未了结
 
-**测试/门禁现值（2026-12-08 复核）**：门禁 **107** 条，13 个测试工程，模块账本 **72** 条。
-UI 三把尺：`verify-ui-host` 五件 **111+66+103+169+75 = 524**；`verify-ui-param-matrix` J **126**；
-`verify-ui-split-union` **524**（与 `_module-registry.json locks` 同源）。宿主 TEMP 站点 **18 文件 / 40 站点**。
+**测试/门禁现值（2026-12-10 复核）**：门禁 **107** 条，13 个测试工程，模块账本 **74** 条。
+UI 三把尺：`verify-ui-host` 五件 **120+66+103+169+75 = 533**；`verify-ui-param-matrix` J **126**；
+`verify-ui-split-union` **533**（与 `_module-registry.json locks` 同源）。宿主 TEMP 站点 **18 文件 / 40 站点**。
 
 **产品口径（会直接影响判据，别按旧账读）**：
 

@@ -103,6 +103,7 @@ $srcDir = Join-Path $root 'tests/output/sources'
 #   GUI→CLI 采集一致性与 G8 重置提示；R5/R6 复核再增 4 条（NVENC/QSV/AMF 候选集 + NVENC 12-bit 回放）。
 #   2026-12-08（GainMap 熵编码开关）= **524**：ui-core C23 增 4 条（开关显隐、承载下拉、hdrgm 提示、关闭回收）。
 #   2026-12-09（替换源文件免责声明）= **533**：ui-core C24 增 9 条（10s 倒计时、输出目录禁用、取消恢复）。
+#   2026-12-10（真实 GUI i18n）：ui-i18n 的 9 条用独立 `[I18N PASS]`，不匹配 `[PASS]` ⇒ 不进并集，533 不变。
 #   单体与拆分件由生成器同步，锁表同批抬。
 $expectedOldCount = 533
 # 一对一改名 ⇒ 新旧总数相同（不是 408/412）

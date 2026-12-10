@@ -94,16 +94,23 @@ try {
 function WK($name, $detail) {
     Write-Output ('WARN  ' + $name + '   ' + $detail)
 }
-# 起 GUI 档（不带 --headless）⇒ 存活 + 句柄
-function Start-GuiArm([string]$tag, [string]$closeToTray) {
+# 起 GUI 档（不带 --headless）⇒ 存活 + 句柄。
+# 显式带 --gui：既验证默认 GUI 启动，也让 `cli.gui` 这格有**字面**判据。
+function Start-GuiArm([string]$tag, [string]$closeToTray, [string[]]$extraArgs = @()) {
     $o = "$d\$tag.o"; $e = "$d\$tag.e"
     $diag = "$d\$tag"
     New-Item -ItemType Directory -Force -Path $diag | Out-Null
     $env:FFMPEGGUI_DIAG_DIR = $diag
     if ($closeToTray) { $env:FFMPEGGUI_CLOSE_TO_TRAY = $closeToTray }
     else { Remove-Item Env:\FFMPEGGUI_CLOSE_TO_TRAY -ErrorAction SilentlyContinue }
-    $p = Start-Process -FilePath $exe -PassThru `
-         -RedirectStandardOutput $o -RedirectStandardError $e
+    $sp = @{
+        FilePath = $exe
+        PassThru = $true
+        RedirectStandardOutput = $o
+        RedirectStandardError = $e
+    }
+    if ($extraArgs.Count -gt 0) { $sp['ArgumentList'] = $extraArgs }
+    $p = Start-Process @sp
     $alive = -not $p.WaitForExit($AliveSec * 1000)
     $handle = 0
     if ($alive) {
@@ -137,10 +144,10 @@ function First-Exception([string]$path) {
 # ── ②③④ GUI 档 ────────────────────────────────────────────────────────
 $arm = $null
 try {
-    $arm = Start-GuiArm 'gui' 'true'
+    $arm = Start-GuiArm 'gui' 'true' @('--gui')
     $code = ''
     if (-not $arm.alive) { try { $code = '0x{0:X8}' -f $arm.proc.ExitCode } catch { $code = '?' } }
-    CK 'gui 存活：包内/开发件 exe 不带 --headless 必须活过观察窗' $arm.alive `
+    CK 'gui 存活：包内/开发件 exe 显式 --gui 必须活过观察窗' $arm.alive `
        $(if ($arm.alive) { "存活 ${AliveSec}s（NativeAOT 的编译 XAML 载荷在位）" }
          else { "exit=$code 且 stderr 首条：$(First-Exception $arm.stderr)" })
     if ($arm.alive) {

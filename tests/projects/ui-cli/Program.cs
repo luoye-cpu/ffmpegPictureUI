@@ -84,6 +84,9 @@ namespace Tests.UiCli
                     UiHost.SetInput(System.IO.Path.Combine(UiHost.SrcDir, "src_8bit.png"));
                     uicliGroup.RunM();
                 }
+
+                // I 组：真实控件树的 i18n 渲染。放在 M 后；不依赖输入路径。
+                if (mode == "" || mode == "ui-i18n") uicliGroup.RunI18n();
             }
             catch (Exception ex)
             {

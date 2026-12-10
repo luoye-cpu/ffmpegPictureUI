@@ -56,7 +56,7 @@ namespace Tests.Shared
                 // ⚠ 本块注释里**仍然不许出现 ASCII 双引号**（#69 取数扫数组块内全部双引号字面量，
                 //   见上面那句 2026-10-15 的自身反例）⇒ 需要引号处一律用「」。
                 "encoding", "bitdepth", "png3", "thumbnail",
-                "metaraw", "icc", "icc-dump", "faithful",
+                "metaraw", "raw-routes", "icc", "icc-dump", "faithful",
                 "gainmap", "ultrahdr", "gainmap-isobmff", "oog", "avifgm",
                 "ipc", "procstreams",
                 // 2026-10-16 可见性普查 ⑨：这三个 mode **每轮真的在被执行**（`verify-gainmap-memory.ps1:234,341`
@@ -152,7 +152,7 @@ namespace Tests.Shared
             ["ui-sweep"] = new[] { "ui-sweep", "ui-param-defects" },
 
             // CLI 口径 + 启动期检测日志（⚠ P 必须紧跟启动，见该工程 Program.cs 的顺序不变式）
-            ["ui-cli"] = new[] { "ui-cli-strict", "ui-startup-detect" },
+            ["ui-cli"] = new[] { "ui-cli-strict", "ui-startup-detect", "ui-i18n" },
         };
 
         /// <summary>取某组覆盖的 mode；组名未知 ⇒ 抛（fail-closed，不返回空集合蒙混）。</summary>

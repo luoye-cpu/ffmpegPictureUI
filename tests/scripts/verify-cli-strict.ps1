@@ -66,7 +66,8 @@ CK $true "PLAN dir exists"
 #   `ui-color/Program.cs:61-62` 把 H → mode `ui-color`、I → mode `ui-icc` ⇒ 必须跑第三个 mode。
 $exeCli   = Join-Path $repoRoot 'tests/projects/ui-cli/bin/Release/net11.0/win-x64/Tests.UiCli.exe'
 $exeColor = Join-Path $repoRoot 'tests/projects/ui-color/bin/Release/net11.0/win-x64/Tests.UiColor.exe'
-foreach ($e in @($exeCli, $exeColor)) {
+$exeProduct = Join-Path $repoRoot 'src/FfmpegGui/bin/Release/net11.0/win-x64/FfmpegGui.exe'
+foreach ($e in @($exeCli, $exeColor, $exeProduct)) {
     if (-not (Test-Path $e)) {
         Write-Output "  FAIL host exe exists: $e"
         Write-Output "       build first: dotnet build ffmpegPictureUI.sln -c Release"
@@ -74,7 +75,7 @@ foreach ($e in @($exeCli, $exeColor)) {
         exit 1
     }
 }
-CK $true "host exe exists (ui-cli + ui-color)"
+CK $true "host exe exists (ui-cli + ui-color + product)"
 
 # 素材目录(宿主默认值是写死的绝对路径; 这里显式传参, 保持可复现)
 $srcDir = Join-Path $repoRoot 'tests/output/sources'
@@ -176,6 +177,33 @@ function Read-HostSummary([string]$outFile) {
     return @{ Text = $text; HasSummary = $has; Pass = $pN; Fail = $fN }
 }
 
+# 产品 CLI 的两个**用户入口**：帮助/版本必须由产品本体给，不能拿外部工具的
+# `cjxl --version` 冒充（旧账本里 `cli.version` 的盲区正是这么来的）。
+# 走 ProcessStartInfo + 重定向，避免 WinExe 经 Start-Process 时 stdout 丢失。
+function Invoke-ProductCli([string[]]$cliArgs, [int]$timeoutMs = 30000) {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $exeProduct
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+    $psi.StandardErrorEncoding = [System.Text.Encoding]::UTF8
+    $quoted = @()
+    foreach ($arg in $cliArgs) { $quoted += ('"' + ($arg -replace '"', '\"') + '"') }
+    $psi.Arguments = ($quoted -join ' ')
+    $p = [System.Diagnostics.Process]::Start($psi)
+    $out = $p.StandardOutput.ReadToEnd()
+    $err = $p.StandardError.ReadToEnd()
+    $finished = $p.WaitForExit($timeoutMs)
+    if (-not $finished) { try { $p.Kill() } catch { } }
+    return @{
+        Code = $(if ($finished) { $p.ExitCode } else { -1 })
+        TimedOut = (-not $finished)
+        Text = ($out + "`n" + $err)
+    }
+}
+
 # 统计以 `[PASS] <prefix>` 开头的行数。
 # 为什么是**前缀**而不是子串 Contains: 子串会把「前缀出现在别人的 detail 里」也算命中
 # => 断言可以恒真。前缀匹配要求该断言**自己**是那一行的开头。
@@ -241,11 +269,35 @@ foreach ($arm in $arms) {
 }
 $allText = $merged.ToString()
 
-# 6. 锚点在册: 挡住「GroupM / B1-B3 被删掉/改名/整段注释掉」的静默退化。
+# 6. 产品 CLI 入口（--help / --version / 别名）：不走 UI 宿主，直接起产品 exe。
+#    旧账本把这三格记成 blind：帮助只打印、退出码 0 无人看；版本输出无断言；
+#    --gui 只在包装脚本里隐式启动。这里先把前两格做成产品级 E2E。
+Write-Output ""
+Write-Output "===== product CLI surface: --help / --version ====="
+$prodHelp = Invoke-ProductCli @('--help')
+CK ((-not $prodHelp.TimedOut) -and ($prodHelp.Code -eq 0)) "product --help exits 0 (actual $($prodHelp.Code), timeout=$($prodHelp.TimedOut))"
+CK ($prodHelp.Text -match '(?m)^FFmpegPictureUI - ') "product --help prints the product banner"
+foreach ($token in @('--headless', '--gui', '--help', '--version', '--jpeg-entropy-replace-source')) {
+    CK ($prodHelp.Text.Contains($token)) "product --help documents $token"
+}
+
+$prodDll = Join-Path (Split-Path $exeProduct -Parent) 'FfmpegGui.dll'
+$prodVersion = [System.Reflection.AssemblyName]::GetAssemblyName($prodDll).Version.ToString()
+$expectedVersionLine = "FFmpegPictureUI v$prodVersion"
+$prodVer = Invoke-ProductCli @('--version')
+CK ((-not $prodVer.TimedOut) -and ($prodVer.Code -eq 0)) "product --version exits 0 (actual $($prodVer.Code), timeout=$($prodVer.TimedOut))"
+CK ($prodVer.Text.Trim() -eq $expectedVersionLine) "product --version prints assembly version (expected '$expectedVersionLine', actual '$($prodVer.Text.Trim())')"
+$prodVerShort = Invoke-ProductCli @('-v')
+CK ((-not $prodVerShort.TimedOut) -and ($prodVerShort.Code -eq 0) -and ($prodVerShort.Text.Trim() -eq $expectedVersionLine)) `
+   "product -v alias matches --version"
+
+# 7. 锚点在册: 挡住「GroupM / B1-B3 被删掉/改名/整段注释掉」的静默退化。
 #    条数自 2026-10-31 起为**精确等值**：M 族 60（2026-09-19 预期 58，之后又增 2 条；
-#    本批在 `ui-cli-strict` mode 下实测确认 60）。下界式（>= N）对「等于当前实测」的集合没有牙：
+#    本批在 `ui-cli-strict` mode 下实测确认 60）。2026-12-10 实测 63（替换源文件
+#    M5a..M5f 等既有断言已扩到 63）⇒ 同批把基线抬到 63，避免"门禁自己过期"。
+#    下界式（>= N）对「等于当前实测」的集合没有牙：
 #    少跑 N 条仍是绿 —— 那正是执行面迁移最容易出的退化，故一并收紧。
-$mExpected = 60
+$mExpected = 63
 $mCount = Count-PassPrefix $allText 'M'
 Write-Output "  [info] GroupM PASS lines = $mCount (expected $mExpected)"
 CK ($mCount -eq $mExpected) "GroupM assertion count == $mExpected (actual $mCount)"
@@ -275,7 +327,7 @@ foreach ($a in $anchors) {
 }
 CK ($miss.Count -eq 0) "all $($anchors.Count) strict-mode anchors present (missing: $($miss -join ', '))"
 
-# 7. 任务B 的外部验收: 宿主跑完后共享语料目录不得出现任何 _*.png。
+# 8. 任务B 的外部验收: 宿主跑完后共享语料目录不得出现任何 _*.png。
 #    为什么不信宿主自报: 宿主自己的 M4b 是"它自己的视角"; 这一条从**外部**独立取证,
 #    而且它同时也覆盖了「宿主被超时杀掉后留下垃圾」的窗口(那时 M4 根本没跑到)。
 #    ⚠ 覆盖面：这条只对**本门禁实际跑过的三个 mode**取证（ui-cli-strict / ui-color / ui-icc），
@@ -286,7 +338,7 @@ if ($leftovers.Count -gt 0) {
 }
 CK ($leftovers.Count -eq 0) "shared corpus dir has no _*.png leftovers (actual $($leftovers.Count))"
 
-# 8. 自检负控(-SelfCheck): 证明本门禁的判读链有牙
+# 9. 自检负控(-SelfCheck): 证明本门禁的判读链有牙
 $ncOk = $true
 if ($SelfCheck) {
     Write-Output ""
@@ -307,7 +359,7 @@ if ($SelfCheck) {
     }
 }
 
-# 9. 清理 + 判据
+# 10. 清理 + 判据
 Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 
 $ok = ($fail -eq 0) -and $allClean -and $ncOk

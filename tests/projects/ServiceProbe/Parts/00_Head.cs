@@ -152,6 +152,8 @@ namespace ServiceProbe
                     case "settings": ProbeSettingsSave(); break;
                     // metaraw —— RAW 输入的**元数据保留**锁（参数形态 + 纯逻辑，**不需要任何素材**）
                     case "metaraw": ProbeMetadataRaw(); break;
+                    // raw-routes —— 非 DNG RAW 的扩展名分派 + DNG/LibRaw 路线日志分叉（无需真机样本）
+                    case "raw-routes": ProbeRawRoutes(); break;
                     case "procstreams": ProbeProcStreams(); break;
                     case "encoding": ProbeProcEncoding(); break;
                     case "ipc": ProbeIpc(); break;

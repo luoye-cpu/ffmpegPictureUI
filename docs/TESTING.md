@@ -6370,7 +6370,7 @@ bench 两条经**同一份 `ServiceProbe.dll`（`3C36FDFCE451CF8A`，mtime `01:0
 > **机器拥有段（勿手改）**：本段由 `tests/scripts/verify-module-registry.ps1 -EmitIndex` 从
 > `tests/scripts/_module-registry.json`（能力域 → 承载门禁 → 判据档位 的单一真值）生成；
 > 手工改动本段 ⇒ 门禁 ⑥ 与账本渲染结果逐字节对撞判红（改账本就重跑 `-EmitIndex`）。
-> 现量 **73 条**（blindspot 5 · capability 19 · option 49；E2E 61 · E2E-UI 4 · blind 8）。
+> 现量 **74 条**（blindspot 5 · capability 20 · option 49；E2E 65 · E2E-UI 5 · blind 4）。
 > 读法：`承载` = carrier 门禁（括号内为 carrier 形态 cli/ui/host）；`说明` = capability 的 desc 首句（≤60 字，全文见账本）；blind 条目给理由全文；`—` = 无。
 
 ### matrix（10 条）
@@ -6410,10 +6410,11 @@ bench 两条经**同一份 `ServiceProbe.dll`（`3C36FDFCE451CF8A`，mtime `01:0
 - `cli.jpeg-entropy-replace-source` — option · E2E · 承载 `verify-jpeg-entropy.ps1`（cli） · 名 `--jpeg-entropy-replace-source`
 - `pt.hdr-mode` — option · E2E · 承载 `verify-gainmap-managed.ps1`（host） · 名 `--hdr-mode` / `--jpeg-gain-map`
 
-### raw（3 条）
-- `blindspot.raw-non-dng-brands` — blindspot · blind · 承载 — · 理由：非 DNG RAW 真机品牌（CR3/NEF/ARW）无样本臂；RAW 门禁素材以 DNG/dng_render 为主（ACR 只覆盖 DNG 是已登记口径）
+### raw（4 条）
+- `blindspot.raw-non-dng-brands` — blindspot · blind · 承载 — · 理由：非 DNG RAW 真机品牌（CR3/NEF/ARW）无样本臂；RAW 门禁素材以 DNG/dng_render 为主（ACR 只覆盖 DNG 是已登记口径）。路线分派已由 raw.non-dng-route 覆盖，真实品牌解码仍未覆盖。
 - `cap.raw-suite` — capability · E2E · 承载 `verify-acr-route.ps1`（host） / `verify-dng-metadata-transport.ps1`（cli） / `verify-dng-nonraw-input.ps1`（cli） · 说明：DNG/RAW
 - `pt.raw-color-target` — option · E2E · 承载 `verify-widegamut-regression.ps1`（host） · 名 `--raw-color-target`
+- `raw.non-dng-route` — capability · E2E · 承载 `verify-dng-nonraw-input.ps1`（cli） · 说明：非 DNG RAW 的扩展名识别 + DNG/LibRaw 路线日志分叉
 
 ### anim（1 条）
 - `cap.anim-suite` — capability · E2E · 承载 `verify-anim-static-target.ps1`（cli） / `verify-avif-anim-probe.ps1`（cli） / `verify-gif-avif-framelist.ps1`（host） / `verify-webp-anim-probe.ps1`（cli） · 说明：GIF/APNG/WebP/AVIF 动图与帧
@@ -6443,14 +6444,14 @@ bench 两条经**同一份 `ServiceProbe.dll`（`3C36FDFCE451CF8A`，mtime `01:0
 - `cap.log-jsonlines` — capability · E2E · 承载 `verify-log-jsonlines.ps1`（cli） · 说明：--log-format JsonLines 格式正确性 E2E：全行 schema 锁 + Info 过滤 + 双写等…
 - `cli.dry-run` — option · E2E · 承载 `verify-dryrun-parity.ps1`（cli） · 名 `--dry-run`
 - `cli.headless` — option · E2E · 承载 `verify-png-optimizer.ps1`（cli） · 名 `--headless`
-- `cli.help` — option · blind · 承载 — · 名 `--help` / `-h` / `/?`
+- `cli.help` — option · E2E · 承载 `verify-cli-strict.ps1`（cli） · 名 `--help` / `-h` / `/?`
 - `cli.log-file` — option · E2E · 承载 `verify-metadata-privacy.ps1`（cli） · 名 `--log-file`
 - `cli.log-format` — option · E2E · 承载 `_probe-white-point-kernel.ps1`（host） / `verify-log-jsonlines.ps1`（cli） · 名 `--log-format`
 - `cli.log-level` — option · E2E · 承载 `verify-tool-detection.ps1`（cli） · 名 `--log-level`
 - `cli.no-overwrite` — option · E2E · 承载 `verify-overwrite-contract.ps1`（cli） · 名 `--no-overwrite`
 - `cli.overwrite` — option · E2E · 承载 `verify-jxl-codestream-route.ps1`（cli） / `verify-jxr-highbitdepth.ps1`（cli） · 名 `--overwrite`
 - `cli.preset` — option · E2E · 承载 `verify-png-optimizer.ps1`（cli） · 名 `--preset`
-- `cli.version` — option · blind · 承载 — · 名 `--version` / `-v`
+- `cli.version` — option · E2E · 承载 `verify-cli-strict.ps1`（cli） · 名 `--version` / `-v`
 
 ### tooldetect（3 条）
 - `cap.render-plan-mediainfo` — capability · E2E · 承载 `verify-tool-detection.ps1`（cli） · 说明：三服务进程内判据
@@ -6466,11 +6467,11 @@ bench 两条经**同一份 `ServiceProbe.dll`（`3C36FDFCE451CF8A`，mtime `01:0
 - `manual.serviceprobe-diag-modes` — blindspot · blind · 承载 — · 理由：7 个手动诊断 mode（ipc-server/ipc-client/ipc-raw-client/ipc-submit/piperaw-server/piperaw-client/tonemap）：驻留端往返用例进门禁会挂死整条门禁 ⇒ 官方登记手动工具（coverage probe $modeExempt 7 行 = 账目守恒豁免，⑨-b 绿；docs/TESTING.md:1115 明文保留）——非覆盖缺口，是可见的手动域
 
 ### ui（5 条）
-- `blindspot.gui-i18n-render` — blindspot · blind · 承载 — · 理由：真实 GUI 下 i18n 文本渲染/切换仅服务层探针+两条静态扫描
+- `blindspot.gui-i18n-render` — blindspot · E2E-UI · 承载 `verify-ui-host.ps1`（ui） · 理由：
 - `cap.gui-subwindows` — capability · E2E-UI · 承载 `verify-ui-host.ps1`（ui） · 说明：四子窗口 headless 打开/关闭冒烟
 - `cap.settings-gui-restart` — capability · E2E-UI · 承载 `verify-ui-host.ps1`（ui） · 说明：设置改→重启→GUI 生效
 - `cap.ui-suite` — capability · E2E-UI · 承载 `verify-cli-strict.ps1`（ui） / `verify-cross-format-matrix.ps1`（ui） / `verify-gui-color-combinations.ps1`（ui） / `verify-ui-host.ps1`（ui） / `verify-ui-param-defects.ps1`（ui） / `verify-ui-param-matrix.ps1`（ui） / `verify-ui-strategy-map.ps1`（ui） · 说明：UI 拆分件五件 520 断言 + 126 个参数值映射 + GUI 静态色彩离散全集裁决、三族命令闭包、全格式/编码器…
-- `cli.gui` — option · blind · 承载 — · 名 `--gui`
+- `cli.gui` — option · E2E · 承载 `verify-package-gui-starts.ps1`（ui） · 名 `--gui`
 
 <!-- module-index:end -->
 

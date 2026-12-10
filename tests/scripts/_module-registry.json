@@ -73,10 +73,14 @@
       ],
       "src": "src/FfmpegGui/CliParser.cs:150",
       "domain": "ops",
-      "tier": "blind",
-      "carriers": [],
+      "tier": "E2E",
+      "carriers": [
+        {
+          "gate": "verify-cli-strict.ps1",
+          "kind": "cli"
+        }
+      ],
       "evidence": [],
-      "blindReason": "usage 打印零判据（Program.cs:223-226 exit 0，tests 无断言）",
       "plannedBatch": 4
     },
     {
@@ -91,10 +95,14 @@
       ],
       "src": "src/FfmpegGui/CliParser.cs:155",
       "domain": "ops",
-      "tier": "blind",
-      "carriers": [],
+      "tier": "E2E",
+      "carriers": [
+        {
+          "gate": "verify-cli-strict.ps1",
+          "kind": "cli"
+        }
+      ],
       "evidence": [],
-      "blindReason": "产品 --version 零判据（verify-color-caps:41-42 是外部工具 cjxl/avifenc 的 --version，非本产品）",
       "plannedBatch": 4
     },
     {
@@ -128,10 +136,14 @@
       "aliases": [],
       "src": "src/FfmpegGui/CliParser.cs:164",
       "domain": "ui",
-      "tier": "blind",
-      "carriers": [],
+      "tier": "E2E",
+      "carriers": [
+        {
+          "gate": "verify-package-gui-starts.ps1",
+          "kind": "ui"
+        }
+      ],
       "evidence": [],
-      "blindReason": "GUI 模式 flag 零字面判据（verify-package-gui-starts 起默认 GUI，不带 --gui 字面量）",
       "plannedBatch": 4
     },
     {
@@ -1364,18 +1376,39 @@
       "names": [],
       "carriers": [],
       "src": "tests/scripts/verify-acr-route.ps1:1",
-      "blindReason": "非 DNG RAW 真机品牌（CR3/NEF/ARW）无样本臂；RAW 门禁素材以 DNG/dng_render 为主（ACR 只覆盖 DNG 是已登记口径）",
+      "blindReason": "非 DNG RAW 真机品牌（CR3/NEF/ARW）无样本臂；RAW 门禁素材以 DNG/dng_render 为主（ACR 只覆盖 DNG 是已登记口径）。路线分派已由 raw.non-dng-route 覆盖，真实品牌解码仍未覆盖。",
+      "plannedBatch": 4
+    },
+    {
+      "id": "raw.non-dng-route",
+      "kind": "capability",
+      "domain": "raw",
+      "tier": "E2E",
+      "names": [],
+      "src": "src/FfmpegGui/Services/RawService.cs:48",
+      "carriers": [
+        {
+          "gate": "verify-dng-nonraw-input.ps1",
+          "kind": "cli"
+        }
+      ],
+      "desc": "非 DNG RAW 的扩展名识别 + DNG/LibRaw 路线日志分叉（ServiceProbe raw-routes；不冒充真机品牌解码）",
       "plannedBatch": 4
     },
     {
       "id": "blindspot.gui-i18n-render",
       "kind": "blindspot",
       "domain": "ui",
-      "tier": "blind",
+      "tier": "E2E-UI",
       "names": [],
-      "carriers": [],
+      "carriers": [
+        {
+          "gate": "verify-ui-host.ps1",
+          "kind": "ui"
+        }
+      ],
       "src": "src/FfmpegGui/Services/LocalizationService.cs:1",
-      "blindReason": "真实 GUI 下 i18n 文本渲染/切换仅服务层探针+两条静态扫描",
+      "desc": "真实 Avalonia 控件树 i18n：语言按钮切换后标题/按钮 Content/ToolTip 三处文本刷新（ui-cli 的 ui-i18n 臂，独立 [I18N PASS] 行）",
       "plannedBatch": 4
     },
     {

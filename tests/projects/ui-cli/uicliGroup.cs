@@ -509,6 +509,77 @@ namespace Tests.UiCli
                   $"accounted={accounted} verdicts={verdicts.Count} names={names.Length}；{Ro()}");
         }
 
+        // ══════════════ 组 I：真实 GUI i18n 渲染 ══════════════
+        // 服务层字典命中（ServiceProbe i18n）不能证明 XAML 绑定真的刷新。
+        // 这里在 Avalonia headless 的真实控件树上点隐藏语言按钮，断言窗口标题、
+        // 按钮 Content、ToolTip 三处控件文本都跟着切换，再恢复原语言。
+        // 输出用独立 `[I18N PASS]` 前缀：不计入 verify-ui-host 的 533 条断言锁，
+        // 由 verify-ui-host 的 ui-cli 臂单独数这组行（避免改旧宿主并集）。
+        private static int _i18nPass;
+        private static void I18nCheck(string name, bool ok, string detail = "")
+        {
+            if (ok)
+            {
+                _i18nPass++;
+                Console.WriteLine($"[I18N PASS] {name}");
+            }
+            else
+            {
+                Console.WriteLine($"[I18N FAIL] {name} :: {detail}");
+                throw new InvalidOperationException("i18n check failed: " + name);
+            }
+        }
+
+        private static void GroupI18n()
+        {
+            var loc = FfmpegGui.Services.LocalizationService.Instance;
+            var settings = FfmpegGui.Services.AppSettingsService.Current;
+            var original = string.IsNullOrWhiteSpace(settings.Language) ? "zh-CN" : settings.Language;
+
+            try
+            {
+                loc.SetLanguage("zh-CN");
+                settings.Language = "zh-CN";
+                Pump();
+
+                var langBtn = Find<Button>("LangToggleBtn");
+                var settingsBtn = Find<Button>("SettingsMenuBtn");
+                I18nCheck("I1 language button exists in the real visual tree", langBtn != null);
+                I18nCheck("I2 settings button exists in the real visual tree", settingsBtn != null);
+                if (langBtn == null || settingsBtn == null) return;
+
+                var zhTitle = loc["app.title"];
+                var zhLang = loc["language"];
+                var zhTip = loc["settings.tip"];
+                I18nCheck("I3 zh-CN window title is rendered", W.Title == zhTitle, $"title='{W.Title}' expected='{zhTitle}'");
+                I18nCheck("I4 zh-CN language button content is rendered", (langBtn.Content as string) == zhLang,
+                    $"content='{langBtn.Content}' expected='{zhLang}'");
+                I18nCheck("I5 zh-CN settings tooltip is rendered", (ToolTip.GetTip(settingsBtn) as string) == zhTip,
+                    $"tip='{ToolTip.GetTip(settingsBtn)}' expected='{zhTip}'");
+
+                UiHost.Click("LangToggleBtn");
+                Pump();
+
+                var enTitle = loc["app.title"];
+                var enLang = loc["language"];
+                var enTip = loc["settings.tip"];
+                I18nCheck("I6 language toggle reaches en-US", loc.IsEn, $"current='{loc.CurrentLanguage}'");
+                I18nCheck("I7 en-US window title refreshes", W.Title == enTitle && enTitle != zhTitle,
+                    $"title='{W.Title}' expected='{enTitle}'");
+                I18nCheck("I8 en-US language button content refreshes", (langBtn.Content as string) == enLang && enLang != zhLang,
+                    $"content='{langBtn.Content}' expected='{enLang}'");
+                I18nCheck("I9 en-US settings tooltip refreshes", (ToolTip.GetTip(settingsBtn) as string) == enTip && enTip != zhTip,
+                    $"tip='{ToolTip.GetTip(settingsBtn)}' expected='{enTip}'");
+            }
+            finally
+            {
+                loc.SetLanguage(original);
+                settings.Language = original;
+                try { FfmpegGui.Services.AppSettingsService.Save(); } catch { }
+                Pump();
+            }
+        }
+
         // ══════════════ 入口（供 Program.Main 逐 mode 分派）══════════════
         // 只做转发 + 一个**共享收敛前置**：组体本身是逐字搬来的私有方法，保持原貌不动。
         internal static void RunM()
@@ -535,6 +606,10 @@ namespace Tests.UiCli
             UiHost.SettleFormatLinkage();
             GroupM_CliStrict();
         }
+
+        // i18n 不依赖 M 的输入/格式状态；放在 M 后，全组运行时也不会清日志面板。
+        internal static void RunI18n() => GroupI18n();
+
         // ⚠ P **故意不加**收敛前置：本组测的就是「启动期刚打完那 7 行」这个窗口，
         //   先调 AwaitStartupDetection() 会把被测状态本身消掉（见生成器注释）。
         internal static void RunP() => GroupP_StartupDetectLog();

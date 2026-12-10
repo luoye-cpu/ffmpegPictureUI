@@ -111,6 +111,8 @@ CK $true "PLAN dir exists"
 #   ui-core 107→**111**，合计 520→**524**；union/locks 同批抬表。
 #   2026-12-09（替换源文件免责声明）= **533**：ui-core C24 增 9 条（开关、窗口、1.5s/10s 禁用/启用、
 #   确认后输出目录/浏览/保留结构禁用、提示显示、取消恢复、取消不进入模式），ui-core 111→**120**。
+#   2026-12-10（真实 GUI i18n）= ui-cli 新增 ui-i18n 臂 9 条，但用独立 `[I18N PASS]` 前缀，
+#   **不进 533 条旧断言并集**（避免改旧宿主 parity）；本脚本在 ui-cli 臂后单独数 9 条。
 $arms = @(
     @{ Name = 'ui-core';  Exe = Join-Path $repoRoot 'tests/projects/ui-core/bin/Release/net11.0/win-x64/Tests.UiCore.exe';  Expected = 120  },
     @{ Name = 'ui-mode';  Exe = Join-Path $repoRoot 'tests/projects/ui-mode/bin/Release/net11.0/win-x64/Tests.UiMode.exe';  Expected = 66  },
@@ -272,6 +274,15 @@ foreach ($arm in $arms) {
     # ② 逐件条数**精确等值**（下界式对「等于当前实测」的集合没有牙：少跑 N 条仍绿）
     CK ($sa.HasSummary -and $sa.Pass -eq $arm.Expected) `
        "$($arm.Name) assertion count == $($arm.Expected) (actual $($sa.Pass))"
+
+    # ui-cli 的 i18n 组用独立 `[I18N PASS]` 前缀：不进入 533 条旧断言并集，
+    # 但必须真的跑满 9 条且没有 `[I18N FAIL]`，否则这里单独判红。
+    if ($arm.Name -eq 'ui-cli') {
+        $i18nPass = @(($sa.Text -split "`r?`n") | Where-Object { $_ -match '^\[I18N PASS\]' }).Count
+        $i18nFail = @(($sa.Text -split "`r?`n") | Where-Object { $_ -match '^\[I18N FAIL\]' }).Count
+        CK (($i18nPass -eq 9) -and ($i18nFail -eq 0)) `
+           "ui-cli i18n assertions == 9 and no [I18N FAIL] (actual pass=$i18nPass fail=$i18nFail)"
+    }
 
     if (-not ($sa.HasSummary -and ($sa.Fail -eq 0) -and ($ra.ExitCode -eq 0) -and (-not $ra.TimedOut))) { $allClean = $false }
     if ($sa.Pass -gt 0) { $aggPass += $sa.Pass }

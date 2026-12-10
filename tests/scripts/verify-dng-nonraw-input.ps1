@@ -29,6 +29,7 @@ if (-not (Test-Path $exe)) { $exe = "$root/src/FfmpegGui/bin/Debug/net11.0/win-x
 $ff = "$root/publish/PLAN/ffmpeg-full/ffmpeg.exe"
 $fp = "$root/publish/PLAN/ffmpeg-full/ffprobe.exe"
 $jxrEnc = "$root/publish/PLAN/artifacts/JxrEncApp.exe"
+$svcPrb = "$root/tests/projects/ServiceProbe/bin/Release/net11.0/win-x64/ServiceProbe.exe"
 $dngIn = "$root/tests/fixtures/raw_src_8bit.dng"
 
 $work = Join-Path $root ("tests\output\dng_nonraw_" + [guid]::NewGuid().ToString('N'))
@@ -36,7 +37,7 @@ New-Item -ItemType Directory -Force -Path $work | Out-Null
 $env:TMP = $work; $env:TEMP = $work; $env:TMPDIR = $work
 
 foreach ($need in @(@('被测 exe', $exe), @('ffmpeg', $ff), @('ffprobe', $fp),
-                    @('JxrEncApp', $jxrEnc), @('DNG 正控夹具', $dngIn))) {
+                    @('JxrEncApp', $jxrEnc), @('ServiceProbe', $svcPrb), @('DNG 正控夹具', $dngIn))) {
   if (-not (Test-Path $need[1])) {
     Write-Output ("FAIL 缺 {0}: {1}" -f $need[0], $need[1])
     Write-Output 'PASS=0 FAIL=1'
@@ -130,6 +131,22 @@ $rReg = Exec $exe ('--headless --log-level info -i "' + $a8 + '" -o "' + $outPng
 $pReg = @(Products $outPng | Where-Object { $_.Extension -eq '.png' })
 CK (($rReg.code -eq 0) -and ($pReg.Count -eq 1) -and ($pReg[0].Length -gt 0)) `
    "④ JXR→PNG 仍成功（exit=0，1 个非空 .png）"
+
+# ── ⑤ 非 DNG RAW 路由分派：扩展名识别 + DNG/LibRaw 日志分叉（无需真机样本）────
+#   ⚠ 这里不冒充「真机品牌可解码」：只锁 dngtool 调用前的路线判定。
+#     CR3/NEF/ARW 真实样本臂仍是 raw 域的 blindspot。
+Write-Output "`n### ⑤ 非 DNG RAW 路由分派 ###"
+$rRaw = Exec $svcPrb 'raw-routes' 'raw_routes'
+Write-Output $rRaw.text
+$rawPass = @(($rRaw.text -split "`r?`n") | Where-Object { $_ -match '^PASS ' }).Count
+$rawFail = @(($rRaw.text -split "`r?`n") | Where-Object { $_ -match '^FAIL ' }).Count
+Write-Output ("  [raw-routes] exit={0} pass={1} fail={2}" -f $rRaw.code, $rawPass, $rawFail)
+CK (($rRaw.code -eq 0) -and ($rawFail -eq 0) -and ($rawPass -eq 42)) `
+   "⑤ raw-routes：exit=0、fail=0、42 条判据全跑（实 pass=$rawPass fail=$rawFail）"
+CK ($rRaw.text -match 'ARW route logs the LibRaw arm') "⑤ ARW 走 LibRaw 臂（日志有非 DNG 输入 ⇒ LibRaw）"
+CK ($rRaw.text -match 'DNG route logs the Adobe DNG SDK arm') "⑤ DNG 走 Adobe DNG SDK 臂"
+CK ($rRaw.text -match 'DNG route uses -rdp with the requested render space') "⑤ DNG 臂参数包含 -rdp/-rdspace"
+CK ($rRaw.text -match 'DNG route does not pass the LibRaw -H argument') "⑤ DNG 臂不混入 LibRaw -H"
 
 Write-Output ''
 Write-Output ("PASS=$script:pass FAIL=$script:fail  work=$work")
